@@ -10,15 +10,6 @@ updates:
     commit-message:
       prefix: "ci"
 
-  # Gradle package updates
-  - package-ecosystem: "gradle"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-    commit-message:
-      prefix: "deps"
-    ignore:
-      - dependency-name: 'org.spigotmc:spigot-api'
-      - dependency-name: 'org.papermc:paper-api'
-      - dependency-name: 'net.md-5:bungeecord-api'
-      - dependency-name: 'net.dv8tion:JDA'
+  # Gradle dependencies are not checked by Dependabot: they come from several
+  # third-party repositories and include a pinned MineDown snapshot build.
+  # Update them by hand and test on real servers before releasing.
