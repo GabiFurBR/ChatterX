@@ -39,6 +39,8 @@ jobs:
 
       - name: Dry run
         if: ${{ !inputs.publish }}
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
         run: python3 scripts/publish_modrinth.py
 
       - name: Publish
