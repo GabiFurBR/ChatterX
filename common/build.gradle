@@ -7,7 +7,7 @@ dependencies {
     // 1.7.6 fixes Adventure 5 (Paper 26, Velocity 4) but has no release yet: this pins one exact snapshot build
     api 'de.themoep:minedown-adventure:1.7.6-20261118.021119-14'
     api 'net.william278:profanitycheckerapi:3.0'
-    api 'dev.vankka:mcdiscordreserializer:4.3.0'
+    api 'dev.vankka:mcdiscordreserializer:5.0.2'
     api 'de.exlll:configlib-yaml:4.5.0'
 
     compileOnly 'net.kyori:adventure-api:4.17.0'
