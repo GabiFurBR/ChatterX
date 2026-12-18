@@ -1,8 +1,8 @@
-name: 'HuskChat'
+name: 'ChatterX'
 description: '${description}'
-author: 'William278'
-website: 'https://william278.net/'
-main: 'net.william278.huskchat.PaperHuskChat'
+authors: ['GabiFurBR', 'William278']
+website: 'https://modrinth.com/plugin/chatterx'
+main: 'com.chatterx.PaperChatterX'
 version: '${version}'
 api-version: '1.19'
 folia-supported: true

@@ -38,5 +38,5 @@ locales:
   removed_from_group_message: '[Удалил вас из группового сообщения между:](#00fb9a) %1%'
   list_conjunction: и
   error_passthrough_shortcut_command: '[Ошибка:](#ff3300) [Отправка сообщений в сквозные каналы с помощью команд быстрого доступа не поддерживается. Пожалуйста, сначала переключитесь на канал.](#ff7e5e)'
-  up_to_date: '[HuskChat](#00fb9a bold) [| Вы используете поледнюю версию HuskChat (v%1%).](#00fb9a)'
-  update_available: '[HuskChat](#ff7e5e bold) [| Новая версия HuskChat уже доступна: v%1% (используется: v%2%).](#ff7e5e)'
+  up_to_date: '[ChatterX](#00fb9a bold) [| Вы используете поледнюю версию ChatterX (v%1%).](#00fb9a)'
+  update_available: '[ChatterX](#ff7e5e bold) [| Новая версия ChatterX уже доступна: v%1% (используется: v%2%).](#ff7e5e)'

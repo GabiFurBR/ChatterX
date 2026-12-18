@@ -4,7 +4,7 @@ pluginManagement {
     }
 }
 
-rootProject.name = 'HuskChat'
+rootProject.name = 'ChatterX'
 
 include(
         'common',

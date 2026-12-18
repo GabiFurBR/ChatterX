@@ -38,5 +38,5 @@ locales:
   removed_from_group_message: '[Você foi removido do grupo de mensagens entre:](#00fb9a) %1%'
   list_conjunction: 'e'
   error_passthrough_shortcut_command: '[Erro:](#ff3300) [Não há suporte para envio de mensagens para um canal de passagem usando comandos de atalho. Favor mudar para o canal primeiro.](#ff7e5e)'
-  up_to_date: '[HuskChat](#00fb9a bold) [| Você está usando a versão mais recente do HuskChat (v%1%).](#00fb9a)'
-  update_available: '[HuskChat](#ff7e5e bold) [| Uma nova versão do HuskChat está disponível: v%1% (usando: v%2%).](#ff7e5e)'
+  up_to_date: '[ChatterX](#00fb9a bold) [| Você está usando a versão mais recente do ChatterX (v%1%).](#00fb9a)'
+  update_available: '[ChatterX](#ff7e5e bold) [| Uma nova versão do ChatterX está disponível: v%1% (usando: v%2%).](#ff7e5e)'

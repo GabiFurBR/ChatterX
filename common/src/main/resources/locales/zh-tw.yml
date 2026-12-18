@@ -38,5 +38,5 @@ locales:
   removed_from_group_message: '[從以下群組訊息中移除你：](#00fb9a) %1%'
   list_conjunction: '和'
   error_passthrough_shortcut_command: '[錯誤：](#ff3300) [使用快速指令傳送訊息到穿透頻道不受支援。請先切換到該頻道。 ](#ff7e5e)'
-  up_to_date: '[HuskChat](#00fb9a bold) [ | 你正在執行最新版本的 HuskChat (v%1%)。 ](#00fb9a)'
-  update_available: '[HuskChat](#ff7e5e bold) [ | 有新的 HuskChat 版本可供使用：v%1% (正在執行：v%2%)。 ](#ff7e5e)'
+  up_to_date: '[ChatterX](#00fb9a bold) [ | 你正在執行最新版本的 ChatterX (v%1%)。 ](#00fb9a)'
+  update_available: '[ChatterX](#ff7e5e bold) [ | 有新的 ChatterX 版本可供使用：v%1% (正在執行：v%2%)。 ](#ff7e5e)'

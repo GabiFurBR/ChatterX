@@ -3,24 +3,24 @@ plugins {
 }
 
 dependencies {
-    api 'commons-io:commons-io:2.16.1'
-    api 'de.themoep:minedown-adventure:1.7.3-SNAPSHOT'
+    api 'commons-io:commons-io:2.22.0'
+    // 1.7.6 fixes Adventure 5 (Paper 26, Velocity 4) but has no release yet: this pins one exact snapshot build
+    api 'de.themoep:minedown-adventure:1.7.6-20261118.021119-14'
     api 'net.william278:profanitycheckerapi:3.0'
-    api 'net.william278:desertwell:2.0.4'
     api 'dev.vankka:mcdiscordreserializer:4.3.0'
     api 'de.exlll:configlib-yaml:4.5.0'
 
     compileOnly 'net.kyori:adventure-api:4.17.0'
-    compileOnly 'net.kyori:adventure-platform-api:4.3.2'
-    compileOnly 'net.william278:papiproxybridge:1.5'
+    compileOnly 'net.kyori:adventure-platform-api:4.4.1'
+    compileOnly 'net.william278:papiproxybridge:1.8.4'
     compileOnly 'net.luckperms:api:5.4'
-    compileOnly 'com.github.Spicord.Spicord:spicord-common:v5-SNAPSHOT'
-    compileOnly 'net.dv8tion:JDA:5.0.0-beta.4'
-    compileOnly 'org.jetbrains:annotations:24.1.0'
-    compileOnly 'org.projectlombok:lombok:1.18.34'
+    compileOnly 'org.spicord:spicord-common:5.7.0'
+    compileOnly 'net.dv8tion:JDA:5.5.1'
+    compileOnly 'org.jetbrains:annotations:26.1.0'
+    compileOnly 'org.projectlombok:lombok:1.18.48'
 
     testImplementation 'net.william278:profanitycheckerapi:3.0'
     testImplementation 'net.kyori:adventure-api:4.17.0'
 
-    annotationProcessor 'org.projectlombok:lombok:1.18.34'
+    annotationProcessor 'org.projectlombok:lombok:1.18.48'
 }

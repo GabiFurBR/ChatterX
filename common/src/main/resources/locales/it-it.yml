@@ -38,5 +38,5 @@ locales:
   removed_from_group_message: '[Removed you from the group message between:](#00fb9a) %1%'
   list_conjunction: 'and'
   error_passthrough_shortcut_command: '[Error:](#ff3300) [Sending messages to passthrough channels using shortcut commands is not supported. Please switch to the channel first.](#ff7e5e)'
-  up_to_date: '[HuskChat](#00fb9a bold) [| Il plugin è all''ultima versione disponibile (v%1%).](#00fb9a)'
-  update_available: '[HuskChat](#ff7e5e bold) [| Disponibile una nuova versione: v%1% (running: v%2%).](#ff7e5e)'
+  up_to_date: '[ChatterX](#00fb9a bold) [| Il plugin è all''ultima versione disponibile (v%1%).](#00fb9a)'
+  update_available: '[ChatterX](#ff7e5e bold) [| Disponibile una nuova versione: v%1% (running: v%2%).](#ff7e5e)'

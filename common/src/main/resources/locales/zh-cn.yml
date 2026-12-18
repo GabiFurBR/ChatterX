@@ -38,5 +38,5 @@ locales:
   removed_from_group_message: '[你被从群组信息中移除：](#00fb9a) %1%'
   list_conjunction: '和'
   error_passthrough_shortcut_command: '[错误：](#ff3300) [不支持使用快捷命令向 passthrough 频道发送消息。请先切换到该频道。](#ff7e5e)'
-  up_to_date: '[HuskChat](#00fb9a bold) [| 你正在使用最新版本的HuskChat (v%1%).](#00fb9a)'
-  update_available: '[HuskChat](#ff7e5e bold) [| 一个新版本的HuskChat已经可以更新: v%1% (当前: v%2%).](#ff7e5e)'
+  up_to_date: '[ChatterX](#00fb9a bold) [| 你正在使用最新版本的ChatterX (v%1%).](#00fb9a)'
+  update_available: '[ChatterX](#ff7e5e bold) [| 一个新版本的ChatterX已经可以更新: v%1% (当前: v%2%).](#ff7e5e)'

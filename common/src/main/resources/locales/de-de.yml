@@ -38,5 +38,5 @@ locales:
   removed_from_group_message: '[Du wurdest von den Gruppennachrichten zwischen](#00fb9a) %1% [entfernt.](#00fb9a)'
   list_conjunction: 'und'
   error_passthrough_shortcut_command: '[Fehler:](#ff3300) [Das Senden von Nachrichten an Passthrough-Kanäle mit Hilfe von Shortcut-Befehlen wird nicht unterstützt. Bitte wechsle zuerst in den entsprechenden Kanal.](#ff7e5e)'
-  up_to_date: '[HuskChat](#00fb9a bold) [| Du verwendest die neueste Version von HuskChat (v%1%).](#00fb9a)'
-  update_available: '[HuskChat](#ff7e5e bold) [| Eine neue Version von HuskChat ist verfügbar: v%1% (Deine Version: v%2%).](#ff7e5e)'
+  up_to_date: '[ChatterX](#00fb9a bold) [| Du verwendest die neueste Version von ChatterX (v%1%).](#00fb9a)'
+  update_available: '[ChatterX](#ff7e5e bold) [| Eine neue Version von ChatterX ist verfügbar: v%1% (Deine Version: v%2%).](#ff7e5e)'

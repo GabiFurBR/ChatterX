@@ -1,93 +1,58 @@
 import org.apache.tools.ant.filters.ReplaceTokens
 
 plugins {
-    id 'com.github.johnrengelman.shadow' version '8.1.1'
-    id 'org.cadixdev.licenser' version '0.6.1' apply false
-    id 'org.ajoberstar.grgit' version '5.2.2'
-    id 'maven-publish'
+    id 'com.gradleup.shadow' version '9.6.1' apply false
     id 'java'
 }
 
-group 'net.william278'
-version "$ext.plugin_version${versionMetadata()}"
-description "$ext.plugin_description"
-defaultTasks 'licenseFormat', 'build'
+group = 'com.chatterx'
+version = plugin_version
+description = plugin_description
 
-ext {
-    set 'version', version.toString()
-    set 'description', description.toString()
-
-    set 'velocity_api_version', velocity_api_version.toString()
-    set 'velocity_minimum_build', velocity_minimum_build.toString()
-}
-
-publishing {
-    repositories {
-        if (System.getenv("RELEASES_MAVEN_USERNAME") != null) {
-            maven {
-                name = "william278-releases"
-                url = "https://repo.william278.net/releases"
-                credentials {
-                    username = System.getenv("RELEASES_MAVEN_USERNAME")
-                    password = System.getenv("RELEASES_MAVEN_PASSWORD")
-                }
-                authentication {
-                    basic(BasicAuthentication)
-                }
-            }
-        }
-        if (System.getenv("SNAPSHOTS_MAVEN_USERNAME") != null) {
-            maven {
-                name = "william278-snapshots"
-                url = "https://repo.william278.net/snapshots"
-                credentials {
-                    username = System.getenv("SNAPSHOTS_MAVEN_USERNAME")
-                    password = System.getenv("SNAPSHOTS_MAVEN_PASSWORD")
-                }
-                authentication {
-                    basic(BasicAuthentication)
-                }
-            }
-        }
-    }
-}
+// Values written into plugin.yml, bungee.yml, paper-plugin.yml and velocity-plugin.json
+def resourceTokens = [
+        version             : version.toString(),
+        description         : description.toString(),
+        velocity_api_version: velocity_api_version.toString(),
+]
 
 allprojects {
-    apply plugin: 'com.github.johnrengelman.shadow'
-    apply plugin: 'org.cadixdev.licenser'
     apply plugin: 'java'
+    apply plugin: 'com.gradleup.shadow'
 
-    compileJava.options.encoding = 'UTF-8'
-    compileJava.options.release.set 17
-    javadoc.options.encoding = 'UTF-8'
-    javadoc.options.addStringOption('Xdoclint:none', '-quiet')
+    group = rootProject.group
+    version = rootProject.version
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+        options.release.set(17)
+    }
+    tasks.withType(Javadoc).configureEach {
+        options.encoding = 'UTF-8'
+        options.addStringOption('Xdoclint:none', '-quiet')
+    }
 
     repositories {
-        mavenLocal()
         mavenCentral()
-        maven { url = 'https://repo.william278.net/velocity/' }
-        maven { url = 'https://repo.codemc.io/repository/maven-releases/' }
-        maven { url = 'https://repo.william278.net/releases/' }
+        maven { url = 'https://repo.papermc.io/repository/maven-public/' }
         maven { url = 'https://hub.spigotmc.org/nexus/content/repositories/snapshots/' }
         maven { url = 'https://repo.minebench.de/' }
-        maven { url = 'https://repo.wea-ondara.net/repository/public/' }
         maven { url = 'https://repo.extendedclip.com/content/repositories/placeholderapi/' }
-        maven { url = 'https://jitpack.io' }
         maven { url = 'https://mvn-repo.arim.space/lesser-gpl3/' }
+        maven { url = 'https://repo.wea-ondara.net/repository/public/' }
+        // Profanity checker and PAPIProxyBridge are only published by their author
+        maven { url = 'https://repo.william278.net/releases/' }
+        maven {
+            url = 'https://repo.spicord.org/'
+            content { includeGroup 'org.spicord' }
+        }
     }
 
     dependencies {
-        testImplementation 'org.junit.jupiter:junit-jupiter-api:5.10.2'
-        testImplementation 'org.junit.jupiter:junit-jupiter-params:5.11.0'
-        testImplementation 'org.junit.jupiter:junit-jupiter-engine:5.10.2'
-
-        testCompileOnly 'org.jetbrains:annotations:24.1.0'
-    }
-
-    license {
-        header = rootProject.file('HEADER')
-        include '**/*.java'
-        newLine = true
+        testImplementation platform('org.junit:junit-bom:5.13.4')
+        testImplementation 'org.junit.jupiter:junit-jupiter'
+        testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+        testCompileOnly 'org.jetbrains:annotations:26.1.0'
     }
 
     test {
@@ -96,111 +61,28 @@ allprojects {
 
     processResources {
         filesMatching(['**/*.json', '**/*.yml']) {
-            filter ReplaceTokens as Class, beginToken: '${', endToken: '}',
-                    tokens: rootProject.ext.properties
+            filter ReplaceTokens, beginToken: '${', endToken: '}', tokens: resourceTokens
         }
     }
 }
 
-
 subprojects {
-    version rootProject.version
-    archivesBaseName = "${rootProject.name}-${project.name.capitalize()}"
+    base {
+        archivesName = "${rootProject.name}-${project.name.capitalize()}"
+    }
 
     jar {
-        from '../LICENSE'
+        from rootProject.file('LICENSE')
+        from rootProject.file('NOTICE')
     }
 
     shadowJar {
-        destinationDirectory.set(file("$rootDir/target"))
         archiveClassifier.set('')
+        // Kept apart from the plain JAR, which other modules compile against
+        destinationDirectory.set(layout.buildDirectory.dir('shadow'))
+        from rootProject.file('LICENSE')
+        from rootProject.file('NOTICE')
     }
 
-    // API publishing
-    if (['common', 'bukkit', 'velocity', 'bungee'].contains(project.name)) {
-        java {
-            withSourcesJar()
-            withJavadocJar()
-        }
-        sourcesJar {
-            destinationDirectory.set(file("$rootDir/target"))
-        }
-        javadocJar {
-            destinationDirectory.set(file("$rootDir/target"))
-        }
-        shadowJar.dependsOn(sourcesJar, javadocJar)
-
-        publishing {
-            if (['common'].contains(project.name)) {
-                publications {
-                    mavenJavaCommon(MavenPublication) {
-                        groupId = 'net.william278.huskchat'
-                        artifactId = 'huskchat-common'
-                        version = "$rootProject.version"
-                        artifact shadowJar
-                        artifact sourcesJar
-                        artifact javadocJar
-                    }
-                }
-            }
-
-            if (['bukkit'].contains(project.name)) {
-                publications {
-                    mavenJavaBukkit(MavenPublication) {
-                        groupId = 'net.william278.huskchat'
-                        artifactId = 'huskchat-bukkit'
-                        version = "$rootProject.version"
-                        artifact shadowJar
-                        artifact sourcesJar
-                        artifact javadocJar
-                    }
-                }
-            }
-
-            if (['velocity'].contains(project.name)) {
-                publications {
-                    mavenJavaVelocity(MavenPublication) {
-                        groupId = 'net.william278.huskchat'
-                        artifactId = 'huskchat-velocity'
-                        version = "$rootProject.version"
-                        artifact shadowJar
-                        artifact sourcesJar
-                        artifact javadocJar
-                    }
-                }
-            }
-
-            if (['bungee'].contains(project.name)) {
-                publications {
-                    mavenJavaBungee(MavenPublication) {
-                        groupId = 'net.william278.huskchat'
-                        artifactId = 'huskchat-bungee'
-                        version = "$rootProject.version"
-                        artifact shadowJar
-                        artifact sourcesJar
-                        artifact javadocJar
-                    }
-                }
-            }
-        }
-    }
-
-    jar.dependsOn shadowJar
-    clean.delete "$rootDir/target"
-}
-
-logger.lifecycle("Building HuskChat ${version} by William278")
-
-@SuppressWarnings('GrMethodMayBeStatic')
-def versionMetadata() {
-    // Get the last commit hash and if it's a clean head
-    if (grgit == null) {
-        return '-' + System.getenv("GITHUB_RUN_NUMBER") ? 'build.' + System.getenv("GITHUB_RUN_NUMBER") : 'unknown'
-    }
-    // If grgit DOES exist, get tag for this commit
-    def tag = grgit.tag.list().find { it.commit.id == grgit.head().id }
-    if (tag != null) {
-        return '';
-    }
-    return '-' + grgit.head().abbreviatedId + (grgit.status().clean ? '' : '-indev')
+    tasks.named('assemble') { dependsOn tasks.named('shadowJar') }
 }

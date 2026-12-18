@@ -1,39 +1,32 @@
 dependencies {
     implementation project(path: ':common')
 
-    implementation 'org.bstats:bstats-bukkit:3.0.2'
-    implementation 'net.kyori:adventure-platform-bukkit:4.3.4'
+    // Spigot and BungeeCord have no Adventure of their own: bundle one recent enough for MineDown 1.7.6
+    implementation platform('net.kyori:adventure-bom:4.26.1')
+    implementation 'net.kyori:adventure-platform-bukkit:4.4.1'
     implementation 'space.arim.morepaperlib:morepaperlib:0.4.4'
 
     compileOnly 'org.spigotmc:spigot-api:1.17.1-R0.1-SNAPSHOT'
-    compileOnly 'commons-io:commons-io:2.16.1'
-    compileOnly 'de.themoep:minedown-adventure:1.7.3-SNAPSHOT'
     compileOnly 'me.clip:placeholderapi:2.11.6'
-    compileOnly 'org.jetbrains:annotations:24.1.0'
-    compileOnly 'org.projectlombok:lombok:1.18.34'
+    compileOnly 'org.jetbrains:annotations:26.1.0'
+    compileOnly 'org.projectlombok:lombok:1.18.48'
 
-    annotationProcessor 'org.projectlombok:lombok:1.18.34'
+    annotationProcessor 'org.projectlombok:lombok:1.18.48'
 }
 
 shadowJar {
-    relocate 'net.william278.profanitycheckerapi', 'net.william278.huskchat.libraries.profanitycheckerapi'
-    relocate 'net.william278.desertwell', 'net.william278.huskchat.libraries.desertwell'
-    relocate 'de.themoep', 'net.william278.huskchat.libraries'
-    relocate 'dev.vankka', 'net.william278.huskchat.libraries'
-    relocate 'de.exlll', 'net.william278.huskchat.libraries'
-    relocate 'org.snakeyaml.engine', 'net.william278.huskchat.libraries.snakeyaml.engine'
-    relocate 'org.json', 'net.william278.huskchat.libraries.json'
-
-    relocate 'org.apache', 'net.william278.huskchat.libraries'
-    relocate 'org.jetbrains', 'net.william278.huskchat.libraries'
-    relocate 'org.intellij', 'net.william278.huskchat.libraries'
-    relocate 'org.bstats', 'net.william278.huskchat.libraries.bstats'
-    relocate 'space.arim', 'net.william278.huskchat.libraries.morepaperlib'
+    relocate 'net.william278.profanitycheckerapi', 'com.chatterx.libraries.profanitycheckerapi'
+    relocate 'de.themoep', 'com.chatterx.libraries'
+    relocate 'dev.vankka', 'com.chatterx.libraries'
+    relocate 'de.exlll', 'com.chatterx.libraries'
+    relocate 'org.snakeyaml.engine', 'com.chatterx.libraries.snakeyaml.engine'
+    relocate 'org.json', 'com.chatterx.libraries.json'
+    relocate 'org.apache', 'com.chatterx.libraries'
+    relocate 'org.jetbrains', 'com.chatterx.libraries'
+    relocate 'org.intellij', 'com.chatterx.libraries'
+    relocate 'space.arim', 'com.chatterx.libraries.morepaperlib'
 
     dependencies {
-        //noinspection GroovyAssignabilityCheck
-        exclude dependency(':slf4j-api')
+        exclude(dependency(':slf4j-api'))
     }
-
-    minimize()
 }

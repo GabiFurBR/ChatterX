@@ -38,5 +38,5 @@ locales:
   removed_from_group_message: '[Je vous ai retiré de la liste des messages du groupe entre :](#00fb9a) %1%'
   list_conjunction: 'et'
   error_passthrough_shortcut_command: '[Erreur :](#ff3300) [L''envoi de messages à des canaux de passage à l''aide de commandes de raccourci n''est pas pris en charge. Veuillez d''abord vous connecter au canal.](#ff7e5e)'
-  up_to_date: '[HuskChat](#00fb9a bold) [| Vous utilisez la dernière version de HuskChat (v%1%).](#00fb9a)'
-  update_available: '[HuskChat](#ff7e5e bold) [|Une nouvelle version de HuskChat est disponible : v%1% (running: v%2%).](#ff7e5e)'
+  up_to_date: '[ChatterX](#00fb9a bold) [| Vous utilisez la dernière version de ChatterX (v%1%).](#00fb9a)'
+  update_available: '[ChatterX](#ff7e5e bold) [|Une nouvelle version de ChatterX est disponible : v%1% (running: v%2%).](#ff7e5e)'

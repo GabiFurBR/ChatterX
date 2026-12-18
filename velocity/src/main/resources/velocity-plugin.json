@@ -1,10 +1,11 @@
 {
-  "id": "huskchat",
-  "name": "HuskChat",
+  "id": "chatterx",
+  "name": "ChatterX",
   "version": "${version}",
   "description": "${description}",
-  "url": "https://william278.net",
+  "url": "https://modrinth.com/plugin/chatterx",
   "authors": [
+    "GabiFurBR",
     "William278"
   ],
   "dependencies": [
@@ -29,5 +30,5 @@
       "optional": true
     }
   ],
-  "main": "net.william278.huskchat.VelocityHuskChat"
+  "main": "com.chatterx.VelocityChatterX"
 }

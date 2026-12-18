@@ -1,0 +1,11 @@
+ChatterX
+Copyright (c) ChatterX contributors
+
+ChatterX is a fork of HuskChat (https://github.com/WiIIiam278/HuskChat),
+Copyright (c) William278 and contributors, licensed under the Apache License 2.0.
+HuskChat was discontinued by its author in October 2024. ChatterX renames the
+project and updates it for current versions of Minecraft, Paper, Folia,
+Velocity, BungeeCord and Waterfall.
+
+The original copyright notices are kept in every source file, together with a
+notice that the file was modified by the ChatterX contributors.

@@ -1,6 +1,12 @@
-dependencies {
-    implementation project(path: ':bungee', configuration: 'shadow')
-    implementation project(path: ':velocity', configuration: 'shadow')
-    implementation project(path: ':bukkit', configuration: 'shadow')
-    implementation project(path: ':paper', configuration: 'shadow')
+// Merges every platform into the single ChatterX JAR that server owners install.
+def platforms = [':bungee', ':velocity', ':paper']
+
+tasks.named('shadowJar') {
+    archiveFileName.set("ChatterX-${project.version}.jar")
+    destinationDirectory.set(rootProject.layout.projectDirectory.dir('target'))
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    platforms.each { path ->
+        dependsOn("${path}:shadowJar")
+        from(project(path).tasks.named('shadowJar').flatMap { it.archiveFile }.map { zipTree(it) })
+    }
 }

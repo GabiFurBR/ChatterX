@@ -1,8 +1,8 @@
-name: 'HuskChat'
+name: 'ChatterX'
 version: '${version}'
 description: '${description}'
-author: 'William278'
-main: 'net.william278.huskchat.BungeeHuskChat'
+author: 'GabiFurBR, William278'
+main: 'com.chatterx.BungeeChatterX'
 softDepends:
   - 'LuckPerms'
   - 'PAPIProxyBridge'

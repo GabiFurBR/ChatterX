@@ -1,5 +1,5 @@
 #  ------------------------------
-# |      HuskChat Messages      |
+# |      ChatterX Messages      |
 # |    id-id, by Wirayuda5620   |
 #  ------------------------------
 # If you'd like to use a different language, you can change it in the config.yml
@@ -45,5 +45,5 @@ error_no_messages_opt_out: '[Kesalahan:](#ff3300) [Kamu masih belum mengirim ata
 removed_from_group_message: '[Menghapusmu dari pesan grup antara:](#00fb9a) %1%'
 list_conjunction: 'dan'
 error_passthrough_shortcut_command: '[Kesalahan:](#ff3300) [Mengirim pesan ke channel pintasan menggunakan perintah pintasan tidak didukung. Mohon pindah ke channel terlebih dahulu.](#ff7e5e)'
-up_to_date: '[HuskChat](#00fb9a bold) [| Kamu menjalankan versi terbaru dari HuskChat (v%1%).](#00fb9a)'
-update_available: '[HuskChat](#ff7e5e bold) [| Veri baru HuskChat tersedia: v%1% (berjalan: v%2%).](#ff7e5e)'
+up_to_date: '[ChatterX](#00fb9a bold) [| Kamu menjalankan versi terbaru dari ChatterX (v%1%).](#00fb9a)'
+update_available: '[ChatterX](#ff7e5e bold) [| Veri baru ChatterX tersedia: v%1% (berjalan: v%2%).](#ff7e5e)'

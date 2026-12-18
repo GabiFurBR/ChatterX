@@ -1,7 +1,10 @@
-This file is part of HuskChat, licensed under the Apache License 2.0.
+This file is part of ChatterX, a fork of HuskChat, licensed under the Apache License 2.0.
 
  Copyright (c) William278 <will27528@gmail.com>
  Copyright (c) contributors
+ Copyright (c) ChatterX contributors
+
+ Modified by the ChatterX contributors (renamed and updated) from the original HuskChat source.
 
  Licensed under the Apache License, Version 2.0 (the "License");
  you may not use this file except in compliance with the License.
