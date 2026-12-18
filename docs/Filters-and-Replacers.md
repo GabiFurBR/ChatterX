@@ -16,19 +16,19 @@ Chat filters will prevent a user from sending a message based on certain conditi
 * `ascii_filter` - Prevents players from using non-ASCII (i.e. Unicode/UTF-8) characters in chat. If members of your server need to use non-latin characters when talking in your community's language, you probably want to turn this off.
 
 ### Bypassing filters
-You can use the `huskchat.bypass_filters` permission to allow a user's messages to not be run through the filters (although messages will still be run through replacers). 
+You can use the `chatterx.bypass_filters` permission to allow a user's messages to not be run through the filters (although messages will still be run through replacers). 
 
-In addition, you can use the `huskchat.ignore_filters.<filter_name>` node to let users bypass specific filters. The bypass will work in all channels.
-* `huskchat.ignore_filters.advertising` - Advertising filter
-* `huskchat.ignore_filters.caps` - Caps filter
-* `huskchat.ignore_filters.spam` - Spam filter
-* `huskchat.ignore_filters.profanity` - Profanity filter
-* `huskchat.ignore_filters.repeat` - Repeat messages filter
-* `huskchat.ignore_filters.ascii` - ASCII filter
-* `huskchat.ignore_filters.regex` - Regex filter
+In addition, you can use the `chatterx.ignore_filters.<filter_name>` node to let users bypass specific filters. The bypass will work in all channels.
+* `chatterx.ignore_filters.advertising` - Advertising filter
+* `chatterx.ignore_filters.caps` - Caps filter
+* `chatterx.ignore_filters.spam` - Spam filter
+* `chatterx.ignore_filters.profanity` - Profanity filter
+* `chatterx.ignore_filters.repeat` - Repeat messages filter
+* `chatterx.ignore_filters.ascii` - ASCII filter
+* `chatterx.ignore_filters.regex` - Regex filter
 
 You can also disable individual types of replacers with the following permissions:
-* `huskchat.ignore_filters.emoji_replacer` - Emoji replacer
+* `chatterx.ignore_filters.emoji_replacer` - Emoji replacer
 
 ## Profanity filter 
 The `profanity_filter` uses a Python machine learning algorithm (alt-profanity-check) that uses Scikit-learn to predict whether messages contain profanity. It's imperfect and unable to catch elongated or modified slurs, but it's quite effective (and let's face it, if people are going to be bad actors and use bad language, they'll find a way around any swear filter). The profanity checker is only trained on English words.
@@ -39,7 +39,7 @@ If you're on a **shared host**, unfortunately, you probably won't be able to use
 ### Setup
 To use it, you'll need to install Python 3.8+ and Jep onto your server and ensure that the Jep driver is correctly present in your Java classpath for your system. You can install Jep with `pip install jep`. In addition to Jep, you will also need to run `pip install alt-profanity-check` to install the profanity checker and prerequisites.
 
-You will then need to make sure HuskChat recognises your Jep driver by specifying the path to it if your system doesn't do so automatically. The name of the Jep driver varies based on platform. It's `libjep.so` on Linux, `libjep.jnilib` on macOS, and `jep.dll` on Windows.
+You will then need to make sure ChatterX recognises your Jep driver by specifying the path to it if your system doesn't do so automatically. The name of the Jep driver varies based on platform. It's `libjep.so` on Linux, `libjep.jnilib` on macOS, and `jep.dll` on Windows.
 
 You can do this in one of a few ways:
 * Adding Jep's library path to your Java library environment variable
@@ -47,7 +47,7 @@ You can do this in one of a few ways:
     - On macOS, this is `DYLD_LIBRARY_PATH`.
     - On Windows, this is `PATH`.
 * Adding Jep's driver to your startup command by adding the `-Djava.library.path=<path>` argument
-* Adding Jep's driver path to the `library_path` config option provided by HuskChat.
+* Adding Jep's driver path to the `library_path` config option provided by ChatterX.
 
 Your path should point to the folder containing the jep driver, not the driver itself. If you get an error when starting the profanity filter, you can try [troubleshooting through Jep's guide](https://github.com/ninia/jep/wiki/FAQ#how-do-i-fix-unsatisfied-link-error-no-jep-in-javalibrarypath).
 

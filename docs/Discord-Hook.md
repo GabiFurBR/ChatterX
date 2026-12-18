@@ -1,9 +1,9 @@
-HuskChat supports displaying messages on Discord, either through webhooks for one-way communication or by using Spicord for two-way communication (some setup required).
+ChatterX supports displaying messages on Discord, either through webhooks for one-way communication or by using Spicord for two-way communication (some setup required).
 
 To enable Discord support, set `enabled` to `true` in the `discord:` section of [`config.yml`](config-files). You can then configure the bot and channel webhooks.
 
 ## Webhooks
-Webhooks are a simple way to send messages to a Discord channel. You can create a webhook for a channel by going to the channel settings, then Integrations, then Webhooks. You can then create a webhook and copy the URL. In the HuskChat config, you can then add the webhook URL to the `channel_webhooks` section of the config.
+Webhooks are a simple way to send messages to a Discord channel. You can create a webhook for a channel by going to the channel settings, then Integrations, then Webhooks. You can then create a webhook and copy the URL. In the ChatterX config, you can then add the webhook URL to the `channel_webhooks` section of the config.
 
 ## Spicord
 Spicord is a plugin that allows for two-way communication between Discord and Minecraft. You can find more information about Spicord [here](https://www.spigotmc.org/resources/spicord.64918/). Spicord can be installed on BungeeCord, Velocity, or Paper.
@@ -11,12 +11,12 @@ Spicord is a plugin that allows for two-way communication between Discord and Mi
 > **Why not support DiscordSRV?** DiscordSRV does not support Velocity/Bungee, and Spicord does :-)
 
 ### Installing Spicord
-1. Download the Spicord plugin and place it in the plugins folder of your server alongside HuskChat.
+1. Download the Spicord plugin and place it in the plugins folder of your server alongside ChatterX.
 2. Start the server.
 3. Open the config.toml file located in the `plugins/Spicord` directory using a text editor.
    * Insert your bot token in the designated field (see below how to get a token)
    * Change the value of the enabled option to true
-   * Add `huskchat` to the `addons` section of your bot
+   * Add `chatterx` to the `addons` section of your bot
 4. Restart your server.
 
 Your Spicord `config.toml` file should contain a bot like this:
@@ -30,7 +30,7 @@ Your Spicord `config.toml` file should contain a bot like this:
     "spicord::info",
     "spicord::plugins",
     "spicord::players",
-    "huskchat"
+    "chatterx"
   ]
 ```
 
@@ -46,10 +46,10 @@ Here's how to create a bot and add it to your Discord server (Taken from [Spicor
 7. To invite your bot, go to `https://discord.com/oauth2/authorize?scope=bot&permissions=8&client_id=YOUR_ID` but before replace `YOUR_ID` with the ID you copied in the 3rd step, this will generate the invite url for your bot and redirect you to it, the generated url will make your bot have Administrator permission
 
 Note that you are required to enable the following gateway intents for your bot on the developer panel, otherwise it won't boot up:
-![Gateway intents](https://raw.githubusercontent.com/WiIIiam278/HuskChat/master/images/spicord-bot-intents.png)
+![Gateway intents](https://raw.githubusercontent.com/GabiFurBR/ChatterX/main/images/spicord-bot-intents.png)
 
-### Configuring HuskChat
-Once you have created your bot and invited it to your server, you can configure HuskChat to use it. In the `discord:` section of the config, set `enabled` to `true` and `spicord.enabled` to `true`. You can then configure the bot and channel IDs. 
+### Configuring ChatterX
+Once you have created your bot and invited it to your server, you can configure ChatterX to use it. In the `discord:` section of the config, set `enabled` to `true` and `spicord.enabled` to `true`. You can then configure the bot and channel IDs. 
 
 To get the ID of a channel, ensure Developer Mode is enabled in your Discord settings, then right click a channel and select "Copy ID". All you need to do then is paste the ID into the config and map them to the corresponding in-game channel!
 

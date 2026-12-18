@@ -1,4 +1,4 @@
-Group Messages are a unique feature of HuskChat that lets you send messages to a group of players, instead of just a single player. This is really useful for parties of players working together on group projects.
+Group Messages are a unique feature of ChatterX that lets you send messages to a group of players, instead of just a single player. This is really useful for parties of players working together on group projects.
 
 ## Configuring Group Messages
 To enable Group Messages, ensure the `group_messages` feature is enabled in the `message_command` section of the config.yml file. You can also set a maximum number of players that can be included in a group message, to prevent players from messaging the entire server!

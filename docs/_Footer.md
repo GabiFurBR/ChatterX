@@ -1,2 +1,2 @@
-| This documentation is available via [william278.net](https://william278.net/docs/huskchat) |
-|--------------------------------------------------------------------------------------------|
+| ChatterX is a fork of HuskChat by William278, licensed under the Apache License 2.0. |
+|---|

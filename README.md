@@ -1,80 +1,47 @@
-> 🚨 **HuskChat has been discontinued** 🚨 and is no longer actively maintained. It may cease to function with newer versions of Spigot/Paper/Velocity/Waterfall. We no longer provide support for it. Thank you for your understanding.
+# ChatterX
 
-<!--suppress ALL -->
-<p align="center">
-    <img src="images/banner.png" alt="HuskChat" />
-    <a href="https://github.com/WiIIiam278/HuskChat/actions/workflows/ci.yml">
-        <img src="https://img.shields.io/github/actions/workflow/status/WiIIiam278/HuskChat/ci.yml?branch=master&logo=github"/>
-    </a> 
-    <a href="https://repo.william278.net/#/releases/net/william278/huskchat/">
-        <img src="https://repo.william278.net/api/badge/latest/releases/net/william278/huskchat?color=00fb9a&name=Maven&prefix=v" />
-    </a> 
-    <a href="https://discord.gg/tVYhJfyDWG">
-        <img src="https://img.shields.io/discord/818135932103557162.svg?label=&logo=discord&logoColor=fff&color=7389D8&labelColor=6A7EC2" />
-    </a> 
-    <br/>
-    <b>
-        <a href="https://www.spigotmc.org/resources/huskchat.94496/">Spigot</a>
-    </b> —
-    <b>
-        <a href="https://william278.net/docs/huskchat/setup">Setup</a>
-    </b> — 
-    <b>
-        <a href="https://william278.net/docs/huskchat/">Docs</a>
-    </b> — 
-    <b>
-        <a href="https://github.com/WiIIiam278/HuskChat/issues">Issues</a>
-    </b>
-</p>
-<br/>
+**ChatterX** is a simple and customizable chat system for Minecraft: Java Edition networks and servers. Install it on a Velocity or BungeeCord/Waterfall proxy for chat across servers, or on a single Spigot, Paper, Purpur or Folia server.
 
-**HuskChat** is a no-frills, simple and customisable chat system for Minecraft networks. It supports both running on BungeeCord and Velocity frontend servers for cross-server chat, or on a single-server Spigot setup.
-
-It's designed to be easy to configure with an elegant out-of-box setup, while also being highly configurable, suiting a variety of use cases by allowing you to define channels and manage who can send and receive messages within them.
+ChatterX is a maintained fork of [HuskChat](https://github.com/WiIIiam278/HuskChat) by [William278](https://william278.net), which was discontinued in October 2024. All credit for the original plugin goes to William278 and the HuskChat contributors.
 
 ## Features
-**⭐ Works great out of the box** &mdash; Install on your Spigot server or Velocity/BungeeCord-based proxy and use right away
+- **Channels:** send and receive permissions per channel, local or network-wide scope, shortcut commands such as `/sc`, and channels limited to some servers.
+- **Private messages:** `/msg`, `/reply`, group messages to several players, and social spy for staff.
+- **Filters and replacers:** spam, repeated messages, caps, advertising, non-ASCII characters, emoji replacement and an optional machine-learning profanity filter.
+- **Formatting:** RGB colors and gradients with [MineDown](https://github.com/Phoenix616/MineDown), LuckPerms prefixes and PlaceholderAPI (through PAPIProxyBridge on proxies).
+- **Join and quit messages**, broadcasts and a Discord bridge through webhooks or Spicord.
 
-**⭐ Placeholder support** &mdash; Hooks with LuckPerms to display user roles, PAPI support via [PAPIProxyBridge](https://william278.net/docs/huskchat/formatting)
+## What ChatterX 1.0.0 changes from HuskChat 3.0.4
+- Works on current versions: Paper 26.x and Velocity 4.x, which ship Adventure 5, broke HuskChat's formatting.
+- Folia no longer throws an error on every chat message.
+- On BungeeCord and Waterfall, `/msg`, `/reply` and `/channel` work for everyone again without granting permissions by hand.
+- Operators are no longer silent when they join or quit unless they are given the silent permission.
+- Moving from HuskChat is automatic: its settings, channels, filters, messages and each player's channel are imported the first time ChatterX starts, and `huskchat.` permissions keep working.
+- Builds again: dependencies that disappeared from their repositories were replaced.
 
-**⭐ Private messaging** &mdash; Private messages&mdash;including group DMs&mdash and replying, admin spy features
+See the [changelog](docs/releases/CHANGELOG_1.0.0.md) for the full list.
 
-**⭐ Fine-tune channels** &mdash; Set send/receive permissions for channels, send messages to a discord webhook, filter [& more](https://william278.net/docs/huskchat/channels)!
+## Tested on
+ChatterX 1.0.0 was tested with two players chatting on: Paper 1.21.11 and 26.2, Purpur 1.21.11, Spigot 1.21.11, Folia 1.21.11, Velocity 4.1.0, BungeeCord and Waterfall (26.1 builds), the proxies each with two servers behind them.
 
-**⭐ Quick and easy to use** &mdash; Super simple set of [commands](https://william278.net/docs/huskchat/commands). Define channel shortcut commands, too!
+## Installation
+1. Download `ChatterX-1.0.0.jar`. The same file works on every platform.
+2. Put it in the `plugins` folder of your proxy, or of your server if you have just one. Not both.
+3. Start it once to create the config files, then edit them as needed.
 
-**⭐ Advanced profanity checking** &mdash; Machine learning powered profanity filter
+Moving from HuskChat? Remove the HuskChat JAR first. See [Moving from HuskChat](docs/Moving-from-HuskChat.md).
 
-**⭐ Filters & replacers** &mdash; Customisable spam limiting filter, anti-advertising & special emoji
-
-**⭐ Modern formatting** &mdash;  Utilise modern formatting, with RGB and Gradient support via [MineDown](https://github.com/Phoenix616/MineDown)
+## Documentation
+The [docs](docs/Home.md) cover setup, config files, commands, channels, formatting, filters, spy, join and quit messages and the Discord hook.
 
 ## Building
-To build HuskChat, you'll need python (>=`v3.6`) with associated packages installed; `jep` and `alt-profanity-check`. 
-You can install these with `pip install jep` and `pip install alt-profanity-check`. These are needed to run the profanity filter tests.
+Requires a JDK 17 or newer to run Gradle (the plugin itself targets Java 17):
 
-Then, simply run the following in the root of the repository:
 ```
-./gradlew clean build
+./gradlew build
 ```
+
+The plugin is written to `target/ChatterX-<version>.jar`. The profanity filter tests need Python with `jep` and `alt-profanity-check`; without them they are skipped.
 
 ## License
-HuskChat is licensed under the Apache 2.0 license.
-
-- [License](https://github.com/WiIIiam278/HuskChat/blob/master/LICENSE)
-
-## Translations
-Translations of the plugin locales are welcome to help make the plugin more accessible. Please submit a pull request with your translations as a `.yml` file.
-
-- [Locales Directory](https://github.com/WiIIiam278/HuskChat/tree/master/common/src/main/resources/locales)
-- [English Locales](https://github.com/WiIIiam278/HuskChat/tree/master/common/src/main/resources/locales/en-gb.yml)
-
-## Links
-- [Docs](https://william278.net/docs/huskchat/) &mdash; Read the plugin documentation!
-- [Spigot](https://www.spigotmc.org/resources/huskchat.94496/) &mdash; View the Spigot resource page (Also: [Polymart](https://polymart.org/resource/huskchat.1217), [Modrinth](https://modrinth.com/plugin/huskchat))
-- [Issues](https://github.com/WiIIiam278/HuskChat/issues) &mdash; File a bug report or feature request
-- [Discord](https://discord.gg/tVYhJfyDWG) &mdash; Get help, ask questions
-- [bStats](https://bstats.org/plugin/bungeecord/HuskChat/11882) &mdash; View plugin metrics (Also: [Velocity](https://bstats.org/plugin/velocity/HuskChat%20-%20Velocity/14187))
-
----
-&copy; [William278](https://william278.net/), 2024. Licensed under the Apache-2.0 License.
+ChatterX is licensed under the Apache License 2.0, like HuskChat. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Every source file keeps its original copyright notice together with a notice that it was modified.

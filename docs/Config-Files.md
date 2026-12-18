@@ -1,7 +1,7 @@
-This page contains the configuration structure for HuskChat.
+This page contains the configuration structure for ChatterX.
 
 ## Configuration structure
-📁 `plugins/HuskChat/`
+📁 `plugins/ChatterX/`
 - 📄 `config.yml`: General plugin configuration
 - 📄 `channels.yml`: Chat [[Channels]] configuration
 - 📄 `filters.yml`: Chat [[Filters and Replacers]] configuration
@@ -13,15 +13,13 @@ This page contains the configuration structure for HuskChat.
 <summary>config.yml</summary>
 
 ```yaml
-# ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-# ┃       HuskChat - Config      ┃
-# ┃    Developed by William278   ┃
-# ┣━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-# ┣╸ Information: https://william278.net/project/huskchat/
-# ┣╸ Config Help: https://william278.net/docs/huskchat/config-files/
-# ┗╸ Documentation: https://william278.net/docs/huskchat/
+# ChatterX - Config
+# A maintained fork of HuskChat by William278
+# Information: https://modrinth.com/plugin/chatterx
+# Config Help: https://github.com/GabiFurBR/ChatterX/wiki/Config-Files
+# Documentation: https://github.com/GabiFurBR/ChatterX/wiki
 
-# Locale of the default language file to use. Docs: https://william278.net/docs/huskclaims/translations
+# Locale of the default language file to use. Docs: https://github.com/GabiFurBR/ChatterX/wiki/Translations
 language: en-gb
 # Whether to automatically check for plugin updates on startup
 check_for_updates: true
@@ -39,16 +37,16 @@ message_command:
   enabled: true
   # List of command aliases for /msg
   msg_aliases:
-    - /msg
-    - /m
-    - /tell
-    - /whisper
-    - /w
-    - /pm
+  - /msg
+  - /m
+  - /tell
+  - /whisper
+  - /w
+  - /pm
   # List of command aliases for /reply
   reply_aliases:
-    - /reply
-    - /r
+  - /reply
+  - /r
   # Whether to apply censorship filters on private messages
   censor: false
   # Whether to log private messages to the console
@@ -79,41 +77,41 @@ social_spy:
     show_text=&7%group_members% suggest_command=/msg %group_members_comma_separated%
     ):%spy_color% '
   socialspy_aliases:
-    - /socialspy
-    - /ss
+  - /socialspy
+  - /ss
 # (Bungee/Velocity only) Local spy settings (see local messages on other servers)
 local_spy:
   enabled: true
-  format: '&e[Spy] &7%name% &8→ &7%receiver_name%:%spy_color% '
+  format: '&e[Spy] &7[%channel%] %name%&8:%spy_color% '
   localspy_aliases:
-    - /socialspy
-    - /ss
+  - /localspy
+  - /ls
   # List of channels to exclude from local spy
   excluded_local_channels: []
 # Broadcast command settings
 broadcast_command:
   enabled: true
   broadcast_aliases:
-    - /broadcast
-    - /alert
+  - /broadcast
+  - /alert
   format: '&6[Broadcast]&e '
   log_to_console: true
   log_format: '[BROADCAST]: '
 # Join and quit message settings
 join_and_quit_messages:
-  # Use the "huskchat.join_message.[text]" permission to override this.
-  # Use the "huskchat.silent_join" permission to silence for a user.
+  # Use the "chatterx.join_message.[text]" permission to override this.
+  # Use the "chatterx.silent_join" permission to silence for a user.
   join:
     enabled: true
     format: '&e%name% joined the network'
-  # Use the "huskchat.quit_message.[text]" permission to override this.
-  # Use the "huskchat.silent_quit" permission to silence for a user.
+  # Use the "chatterx.quit_message.[text]" permission to override this.
+  # Use the "chatterx.silent_quit" permission to silence for a user.
   quit:
     enabled: true
     format: '&e%name% left the network'
   # Note that on Velocity/Bungee, PASSTHROUGH modes won't cancel local join/quit messages
   broadcast_scope: GLOBAL
-# Discord integration settings. Docs: https://william278.net/docs/huskchat/discord-hook
+# Discord integration settings. Docs: https://github.com/GabiFurBR/ChatterX/wiki/discord-hook
 discord:
   # Enable hooking into Discord via Webhooks and/or Spicord
   enabled: false
@@ -123,7 +121,7 @@ discord:
   channel_webhooks: {}
   # Whether to hook into Spicord for two-way chat
   spicord:
-    # Requires Spicord installed and "huskchat" added to the "addons" in config.toml
+    # Requires Spicord installed and "chatterx" added to the "addons" in config.toml
     enabled: true
     # Format of Discord users in-game. Note this doesn't support other placeholders
     username_format: '@%discord_handle%'
@@ -134,7 +132,7 @@ discord:
     send_channel_map:
       '123456789012345678': global
 # Custom names to display wherever you use the "%server%" placeholder instead of their default name
-server_name_replacement: 
+server_name_replacement:
   very-long-server-name: VLSN
 ```
 </details>
@@ -143,12 +141,10 @@ server_name_replacement:
 <summary>channels.yml</summary>
 
 ```yaml
-# ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-# ┃      HuskChat - Channels     ┃
-# ┃    Developed by William278   ┃
-# ┣━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-# ┣╸ Information: https://william278.net/project/huskchat/
-# ┗╸ Channels Help: https://william278.net/docs/huskchat/channels/
+# ChatterX - Channels
+# A maintained fork of HuskChat by William278
+# Information: https://modrinth.com/plugin/chatterx
+# Channels Help: https://github.com/GabiFurBR/ChatterX/wiki/Channels
 
 # The default chat channel players are placed in (can be overridden by server_default_channels)
 default_channel: global
@@ -190,8 +186,8 @@ channels:
   restricted_servers: []
   filtered: false
   permissions:
-    send: huskchat.channel.staff.send
-    receive: huskchat.channel.staff.receive
+    send: chatterx.channel.staff.send
+    receive: chatterx.channel.staff.receive
   shortcut_commands:
   - /staff
   - /sc
@@ -202,7 +198,7 @@ channels:
   restricted_servers: []
   filtered: false
   permissions:
-    receive: huskchat.channel.helpop.receive
+    receive: chatterx.channel.helpop.receive
   shortcut_commands:
   - /helpop
   - /helpme
@@ -213,56 +209,26 @@ channels:
 <summary>filters.yml</summary>
 
 ```yaml
-# ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-# ┃      HuskChat - Filters      ┃
-# ┃    Developed by William278   ┃
-# ┣━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-# ┣╸ Information: https://william278.net/project/huskchat/
-# ┗╸ Channels Help: https://william278.net/docs/huskchat/filters-and-replacers/
+# ChatterX - Filters
+# A maintained fork of HuskChat by William278
+# Information: https://modrinth.com/plugin/chatterx
+# Filters Help: https://github.com/GabiFurBR/ChatterX/wiki/Filters-and-Replacers
 
 filters:
-  CAPS:
-    type: caps
-    enabled: true
-    channels:
-      - global
-      - local
-    private_messages: true
-    broadcast_messages: false
-    max_caps_percentage: 0.4
-  ADVERTISING:
-    type: filter
-    enabled: true
-    channels:
-      - global
-      - local
-    private_messages: true
-    broadcast_messages: false
   ASCII:
     type: filter
     enabled: true
     channels:
-      - global
-      - local
+    - global
+    - local
     private_messages: true
     broadcast_messages: false
-  PROFANITY:
-    type: profanity
-    enabled: false
-    channels:
-      - global
-      - local
-    private_messages: true
-    broadcast_messages: false
-    library_path: ''
-    mode: AUTOMATIC
-    tolerance: 0.78
   REGEX:
     type: regex
     enabled: false
     channels:
-      - global
-      - local
+    - global
+    - local
     private_messages: true
     broadcast_messages: false
     patterns: []
@@ -270,17 +236,45 @@ filters:
     type: repeat
     enabled: true
     channels:
-      - global
-      - local
+    - global
+    - local
     private_messages: true
     broadcast_messages: false
     previous_messages_to_check: 5
+  PROFANITY:
+    type: profanity
+    enabled: false
+    channels:
+    - global
+    - local
+    private_messages: true
+    broadcast_messages: false
+    library_path: ''
+    mode: AUTOMATIC
+    tolerance: 0.78
+  ADVERTISING:
+    type: filter
+    enabled: true
+    channels:
+    - global
+    - local
+    private_messages: true
+    broadcast_messages: false
+  CAPS:
+    type: caps
+    enabled: true
+    channels:
+    - global
+    - local
+    private_messages: true
+    broadcast_messages: false
+    max_caps_percentage: 0.4
   SPAM:
     type: spam
     enabled: true
     channels:
-      - global
-      - local
+    - global
+    - local
     private_messages: true
     broadcast_messages: false
     period_seconds: 4
@@ -290,8 +284,8 @@ replacers:
     type: emoji
     enabled: true
     channels:
-      - global
-      - local
+    - global
+    - local
     private_messages: true
     broadcast_messages: false
     case_insensitive: false
