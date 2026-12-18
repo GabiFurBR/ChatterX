@@ -3,7 +3,7 @@ dependencies {
 
     compileOnly "com.velocitypowered:velocity-api:${velocity_api_version}"
     // Velocity ships Netty; only used to reach the player's channel through reflection
-    compileOnly 'io.netty:netty-transport:4.1.115.Final'
+    compileOnly 'io.netty:netty-transport:4.2.22.Final'
     compileOnly 'org.jetbrains:annotations:26.1.0'
     compileOnly 'org.projectlombok:lombok:1.18.48'
 
