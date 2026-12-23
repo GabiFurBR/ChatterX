@@ -23,7 +23,7 @@ locales:
   error_chat_filter_profanity: '[不能说脏话哦](#ff7e5e)'
   error_chat_filter_caps: '[请注意你在聊天中的大写字母。](#ff7e5e)'
   error_chat_filter_spam: '[请稍等！你发送消息的速度太快了。](#ff7e5e)'
-  error_chat_filter_ascii: '[你不能再聊天中使用特殊字符。](#ff7e5e)'
+  error_chat_filter_ascii: '[你不能在聊天中使用特殊字符。](#ff7e5e)'
   error_chat_filter_repeat: '[你刚刚才发过这条信息](#ff7e5e)'
   error_chat_filter_regex: '[你的消息包含被屏蔽的文字。](#ff7e5e)'
   error_in_game_only: '错误： 该命令只能在游戏中使用.'

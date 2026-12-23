@@ -22,16 +22,14 @@
 
 package com.chatterx.message;
 
-import de.themoep.minedown.adventure.MineDown;
-import de.themoep.minedown.adventure.MineDownParser;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.TextComponent;
 import com.chatterx.ChatterX;
 import com.chatterx.config.Settings;
+import com.chatterx.event.BroadcastMessageEvent;
 import com.chatterx.user.OnlineUser;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.logging.Level;
 
 /**
@@ -42,7 +40,7 @@ public class BroadcastMessage {
     private final Settings.BroadcastSettings settings;
     private final OnlineUser sender;
     private final ChatterX plugin;
-    private String message;
+    private final String message;
 
     public BroadcastMessage(@NotNull OnlineUser sender, @NotNull String message, @NotNull ChatterX plugin) {
         this.sender = sender;
@@ -55,34 +53,26 @@ public class BroadcastMessage {
      * Dispatch the broadcast message to be sent
      */
     public void dispatch() {
-        plugin.fireBroadcastMessageEvent(sender, message).thenAccept(event -> {
-            if (event.isCancelled()) {
-                return;
-            }
-            message = event.getMessage();
-
-            // If the message is to be filtered, then perform filter checks (unless they have the bypass permission)
-            final Optional<String> filtered = plugin.filter(sender, message, plugin.getBroadcastFilters());
-            if (filtered.isEmpty()) {
-                return;
-            }
-            message = filtered.get();
-
-            // Send the broadcast
-            plugin.getOnlinePlayers().forEach(this::sendMessage);
-
-            // Log to console
-            if (settings.isLogToConsole()) {
-                plugin.log(Level.INFO, settings.getLogFormat() + message);
-            }
-        });
+        plugin.getChatQueue().add(plugin.fireBroadcastMessageEvent(sender, message).thenCompose(this::prepare));
     }
 
-    public void sendMessage(@NotNull OnlineUser player) {
-        final TextComponent.Builder componentBuilder = Component.text();
-        componentBuilder.append(new MineDown(plugin.getSettings().getBroadcastCommand().getFormat()).toComponent());
-        componentBuilder.append(new MineDown(message).disable(MineDownParser.Option.ADVANCED_FORMATTING).toComponent());
-        player.sendMessage(componentBuilder.build());
+    @NotNull
+    private CompletableFuture<Runnable> prepare(@NotNull BroadcastMessageEvent event) {
+        final Delivery delivery = new Delivery(plugin);
+        if (event.isCancelled()) {
+            return delivery.ready();
+        }
+
+        // If the message is to be filtered, then perform filter checks (unless they have the bypass permission)
+        final Optional<String> filtered = plugin.filter(event.getSender(), event.getMessage(),
+                plugin.getBroadcastFilters());
+        filtered.ifPresent(text -> {
+            delivery.send(plugin.getOnlinePlayers(), plugin.getLocales().getBroadcastMessage(text, plugin));
+            if (settings.isLogToConsole()) {
+                delivery.run(() -> plugin.log(Level.INFO, settings.getLogFormat() + text));
+            }
+        });
+        return delivery.ready();
     }
 
 }

@@ -35,7 +35,7 @@ import java.util.Optional;
 public class SocialSpyCommand extends CommandBase {
 
     public SocialSpyCommand(@NotNull ChatterX plugin) {
-        super(plugin.getSettings().getSocialSpy().getSocialspyAliases(), "[color]", plugin);
+        super("socialspy", plugin.getSettings().getSocialSpy().getSocialspyAliases(), "[color]", plugin);
         this.operatorOnly = true;
     }
 
@@ -57,7 +57,7 @@ public class SocialSpyCommand extends CommandBase {
             final UserCache.SpyColor color = selectedColor.get();
             plugin.editUserCache(c -> c.setSocialSpy(player, color));
             plugin.getLocales().sendMessage(player, "social_spy_toggled_on_color",
-                    color.colorCode, color.name().toLowerCase().replaceAll("_", " "));
+                    color.colorCode, color.getName().replace('_', ' '));
             return;
         }
 
@@ -74,9 +74,7 @@ public class SocialSpyCommand extends CommandBase {
     @Override
     @NotNull
     public List<String> onTabComplete(@NotNull OnlineUser player, @NotNull String[] args) {
-        return Arrays.stream(UserCache.SpyColor.values())
-                .map(UserCache.SpyColor::name).map(String::toLowerCase)
-                .toList();
+        return complete(args, Arrays.stream(UserCache.SpyColor.values()).map(UserCache.SpyColor::getName));
     }
 
 }

@@ -23,161 +23,171 @@
 package com.chatterx.message;
 
 import com.chatterx.ChatterX;
+import com.chatterx.command.CommandBase;
+import com.chatterx.command.SocialSpyCommand;
+import com.chatterx.config.Locales;
 import com.chatterx.config.Settings;
+import com.chatterx.event.PrivateMessageEvent;
 import com.chatterx.user.ConsoleUser;
 import com.chatterx.user.OnlineUser;
 import com.chatterx.user.UserCache;
+import com.chatterx.user.UserCache.SpyColor;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.*;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.logging.Level;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
- * Represents a private message to be sent to a target user
+ * Represents a private message to be sent to one or more players
  */
 public class PrivateMessage {
+
+    private static final String SPY_BYPASS_PERMISSION = "chatterx.command.socialspy.bypass";
+
     private final ChatterX plugin;
     private final Settings.MessageSettings settings;
-    private final List<String> targetUsernames;
+    private final OnlineUser sender;
+    private final List<OnlineUser> found;
+    private final boolean group;
     private final String message;
-    private OnlineUser sender;
 
+    /**
+     * A message to the players with these names, or whose names begin like this
+     */
     public PrivateMessage(@NotNull OnlineUser sender, @NotNull List<String> targetUsernames, @NotNull String message,
                           @NotNull ChatterX plugin) {
+        this(sender, targetUsernames.stream().flatMap(name -> find(sender, name, plugin).stream()).toList(),
+                targetUsernames.stream().filter(name -> !name.isBlank()).count() > 1, message, plugin);
+    }
+
+    private PrivateMessage(@NotNull OnlineUser sender, @NotNull List<OnlineUser> found, boolean group,
+                           @NotNull String message, @NotNull ChatterX plugin) {
         this.sender = sender;
-        this.targetUsernames = targetUsernames;
+        this.found = found;
+        this.group = group;
         this.message = message;
         this.plugin = plugin;
         this.settings = plugin.getSettings().getMessageCommand();
     }
 
     /**
+     * An answer to people who are already in a conversation with the sender
+     */
+    @NotNull
+    public static PrivateMessage reply(@NotNull OnlineUser sender, @NotNull List<OnlineUser> people,
+                                       @NotNull String message, @NotNull ChatterX plugin) {
+        return new PrivateMessage(sender, people, people.size() > 1, message, plugin);
+    }
+
+    @NotNull
+    private static Optional<OnlineUser> find(@NotNull OnlineUser sender, @NotNull String name, @NotNull ChatterX plugin) {
+        return ConsoleUser.isConsolePlayer(name) ? Optional.of(ConsoleUser.wrap(plugin)) : plugin.findPlayer(sender, name);
+    }
+
+    /**
      * Dispatch the private message to be sent
      */
     public void dispatch() {
+        final Locales locales = plugin.getLocales();
+
         // Verify that the player is not sending a message from a server where channel access is restricted
-        for (String restrictedServer : settings.getRestrictedServers()) {
-            if (restrictedServer.equalsIgnoreCase(sender.getServerName())) {
-                plugin.getLocales().sendMessage(sender, "error_message_restricted_server");
-                return;
-            }
+        if (settings.isServerRestricted(sender.getServerName())) {
+            locales.sendMessage(sender, "error_message_restricted_server");
+            return;
         }
 
         // Verify that the player is not sending a group message when they are turned off
-        if (targetUsernames.size() > 1 && !settings.getGroupMessages().isEnabled()) {
-            plugin.getLocales().sendMessage(sender, "error_group_messages_disabled");
+        if (group && !settings.getGroupMessages().isEnabled()) {
+            locales.sendMessage(sender, "error_group_messages_disabled");
             return;
         }
 
-        // Validate message targets
-        final ArrayList<OnlineUser> targetPlayers = new ArrayList<>();
-        final HashSet<UUID> targetUUIDs = new HashSet<>();
-        for (String targetUsername : targetUsernames) {
-            Optional<OnlineUser> targetPlayer;
-            if (ConsoleUser.isConsolePlayer(targetUsername)) {
-                targetPlayer = Optional.of(ConsoleUser.wrap(plugin));
-            } else {
-                targetPlayer = plugin.findPlayer(targetUsername);
-            }
-
-            // Remove duplicate users from the array
-            if (targetPlayer.isPresent()) {
-                if (targetUUIDs.contains(targetPlayer.get().getUuid())) {
-                    continue;
-                }
-
-                targetPlayers.add(targetPlayer.get());
-                targetUUIDs.add(targetPlayer.get().getUuid());
-            }
-        }
-
-        // Ensure no self-messages
-        targetUUIDs.remove(sender.getUuid());
-        if (targetUUIDs.isEmpty()) {
-            plugin.getLocales().sendMessage(sender, "error_cannot_message_self");
+        if (found.isEmpty()) {
+            locales.sendMessage(sender, group ? "error_players_not_found" : "error_player_not_found");
             return;
         }
 
-        // Validate that there aren't too many users
+        final List<OnlineUser> recipients = found.stream().distinct().filter(player -> !player.equals(sender)).toList();
+        if (recipients.isEmpty()) {
+            locales.sendMessage(sender, "error_cannot_message_self");
+            return;
+        }
+
         final int maxGroupMembers = settings.getGroupMessages().getMaxSize();
-        if (targetPlayers.size() > maxGroupMembers) {
-            plugin.getLocales().sendMessage(sender, "error_group_messages_max", Integer.toString(maxGroupMembers));
-            return;
-        }
-
-        // Validate that the message has recipients
-        if (targetPlayers.isEmpty()) {
-            if (targetUsernames.size() > 1) {
-                plugin.getLocales().sendMessage(sender, "error_players_not_found");
-            } else {
-                plugin.getLocales().sendMessage(sender, "error_player_not_found");
-            }
+        if (recipients.size() > maxGroupMembers) {
+            locales.sendMessage(sender, "error_group_messages_max", Integer.toString(maxGroupMembers));
             return;
         }
 
         // If the message is to be filtered, then perform filter checks (unless they have the bypass permission)
-        final Optional<String> filtered = plugin.filter(sender, message, plugin.getMessageFilters());
-        if (filtered.isEmpty()) {
-            return;
+        plugin.filter(sender, message, plugin.getMessageFilters()).ifPresent(filtered -> plugin.getChatQueue().add(
+                plugin.firePrivateMessageEvent(sender, new ArrayList<>(recipients), filtered)
+                        .thenCompose(this::prepare)));
+    }
+
+    /**
+     * Another plugin may have changed anything, even who receives the message
+     */
+    @NotNull
+    private CompletableFuture<Runnable> prepare(@NotNull PrivateMessageEvent event) {
+        final Delivery delivery = new Delivery(plugin);
+        final OnlineUser from = event.getSender();
+        final List<OnlineUser> to = List.copyOf(event.getRecipients());
+        final String text = event.getMessage();
+        if (event.isCancelled() || to.isEmpty()) {
+            return delivery.ready();
         }
-        final AtomicReference<String> finalMessage = new AtomicReference<>(filtered.get());
 
-        plugin.firePrivateMessageEvent(sender, targetPlayers, finalMessage.get()).thenAccept(event -> {
-            if (event.isCancelled()) return;
+        // Whoever answers talks to everyone else in the conversation, first of all to who wrote
+        final UserCache cache = plugin.getUserCache();
+        cache.setConversation(from, to);
+        to.forEach(player -> cache.setConversation(player, Stream.concat(Stream.of(from), to.stream())
+                .filter(other -> !other.equals(player)).toList()));
 
-            sender = event.getSender();
-            final List<OnlineUser> receivers = event.getRecipients();
-            finalMessage.set(event.getMessage());
+        final Locales locales = plugin.getLocales();
+        return delivery.run(() -> log(from, to, text))
+                .send(List.of(from), locales.getOutboundMessage(from, to, text, plugin))
+                .send(to, locales.getInboundMessage(from, to, text, plugin))
+                .sendToSpies(getSpies(from, to), color -> locales.getSocialSpyMessage(color, from, to, text, plugin))
+                .ready();
+    }
 
-            // Show that the message has been sent
-            plugin.editUserCache(c -> c.setLastMessenger(sender.getUuid(), receivers));
-            plugin.getLocales().sendOutboundPrivateMessage(sender, receivers, finalMessage.get(), plugin);
-
-            // Show the received message
-            plugin.editUserCache(c -> receivers.forEach(target -> {
-                final ArrayList<OnlineUser> receivedMessageFrom = new ArrayList<>(receivers);
-                receivedMessageFrom.removeIf(player -> player.getUuid().equals(target.getUuid()));
-                receivedMessageFrom.add(0, sender);
-                c.setLastMessenger(target.getUuid(), receivedMessageFrom);
-            }));
-            plugin.getLocales().sendInboundPrivateMessage(receivers, sender, finalMessage.get(), plugin);
-
-            // Show a message to social spies
-            if (plugin.getSettings().getSocialSpy().isEnabled()) {
-                if (!(sender.hasPermission("chatterx.command.socialspy.bypass", false) || receivers.stream()
-                        .findFirst().orElseThrow(() -> new IllegalStateException("No receivers available for message"))
-                        .hasPermission("chatterx.command.socialspy.bypass", false))) {
-                    final Map<OnlineUser, UserCache.SpyColor> spies = plugin.getUserCache().getSocialSpies(receivers, plugin);
-                    for (OnlineUser spy : spies.keySet()) {
-                        if (spy.getUuid().equals(sender.getUuid())) {
-                            continue;
-                        }
-                        if (!spy.hasPermission("chatterx.command.socialspy", false)) {
-                            plugin.editUserCache(c -> c.removeSocialSpy(spy));
-                            continue;
-                        }
-                        final UserCache.SpyColor color = spies.get(spy);
-                        plugin.getLocales().sendSocialSpy(spy, color, sender, receivers, finalMessage.get(), plugin);
-                    }
-                }
-
+    /**
+     * @return who sees the conversation without being in it. Anyone who takes part can have the permission to keep it
+     * private.
+     */
+    @NotNull
+    private Map<OnlineUser, SpyColor> getSpies(@NotNull OnlineUser from, @NotNull List<OnlineUser> to) {
+        final List<OnlineUser> people = Stream.concat(Stream.of(from), to.stream()).toList();
+        if (!plugin.getSettings().getSocialSpy().isEnabled()
+                || people.stream().anyMatch(player -> player.hasPermission(SPY_BYPASS_PERMISSION, false))) {
+            return Map.of();
+        }
+        final Map<OnlineUser, SpyColor> spies = plugin.getUserCache().getSocialSpies(people, plugin);
+        final CommandBase command = new SocialSpyCommand(plugin);
+        spies.keySet().removeIf(spy -> {
+            if (!command.canUse(spy)) {
+                plugin.editUserCache(cache -> cache.removeSocialSpy(spy));
+                return true;
             }
-
-            // Log the private message to console if that is enabled
-            if (settings.isLogToConsole()) {
-                // Log all recipients of the message
-                final StringJoiner formattedPlayers = new StringJoiner(", ");
-                for (OnlineUser player : receivers) {
-                    formattedPlayers.add(player.getName());
-                }
-
-                final String logFormat = settings.getLogFormat()
-                        .replaceAll("%sender%", sender.getName())
-                        .replaceAll("%receiver%", formattedPlayers.toString());
-                plugin.log(Level.INFO, logFormat + finalMessage);
-            }
+            return false;
         });
+        return spies;
+    }
+
+    private void log(@NotNull OnlineUser from, @NotNull List<OnlineUser> to, @NotNull String text) {
+        if (settings.isLogToConsole()) {
+            plugin.log(Level.INFO, settings.getLogFormat()
+                    .replace("%sender%", from.getName())
+                    .replace("%receiver%", to.stream().map(OnlineUser::getName).collect(Collectors.joining(", ")))
+                    + text);
+        }
     }
 
 }

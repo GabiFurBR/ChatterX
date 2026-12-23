@@ -30,11 +30,9 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import com.chatterx.channel.Channel;
 import com.chatterx.discord.DiscordHook;
+import com.chatterx.util.ServerPattern;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Unmodifiable;
 
-import java.net.URI;
-import java.net.URL;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -76,9 +74,13 @@ public class Settings {
 
         @Comment("If using PAPIProxyBridge, how long to cache placeholders for (in milliseconds)")
         private long cacheTime = 3000;
+
+        @Comment({"Expansions whose text only you write, such as prefixes. They can use MineDown, with clicks and hovers.",
+                "The other placeholders can only have colors, because players may choose their text, as in a nickname"})
+        private List<String> minedownExpansions = List.of("luckperms", "vault");
     }
 
-    @Comment("Message comamnd settings")
+    @Comment("Message command settings")
     private MessageSettings messageCommand = new MessageSettings();
 
     @Getter
@@ -96,8 +98,6 @@ public class Settings {
         @Getter(AccessLevel.NONE)
         private List<String> replyAliases = List.of("/reply", "/r");
 
-        @Comment("Whether to apply censorship filters on private messages")
-        private boolean censor = false;
 
         @Comment("Whether to log private messages to the console")
         private boolean logToConsole = true;
@@ -134,6 +134,10 @@ public class Settings {
 
         @Comment("(Bungee/Velocity only) List of servers where private messages cannot be sent")
         private List<String> restrictedServers = List.of();
+
+        public boolean isServerRestricted(@NotNull String server) {
+            return restrictedServers.stream().anyMatch(pattern -> ServerPattern.matches(pattern, server));
+        }
 
         @NotNull
         public List<String> getMsgAliases() {
@@ -253,7 +257,6 @@ public class Settings {
         private DiscordHook.Format formatStyle = DiscordHook.Format.INLINE;
 
         @Comment("Send messages in channels to a webhook by mapped URL")
-        @Getter(AccessLevel.NONE)
         private Map<String, String> channelWebhooks = new HashMap<>();
 
         @Comment("Whether to hook into Spicord for two-way chat")
@@ -280,19 +283,6 @@ public class Settings {
             ));
         }
 
-        @NotNull
-        @Unmodifiable
-        public Map<String, URL> getChannelWebhooks() throws IllegalStateException {
-            final Map<String, URL> webhookMap = new HashMap<>();
-            for (String channel : channelWebhooks.keySet()) {
-                try {
-                    webhookMap.put(channel, new URI(channelWebhooks.get(channel)).toURL());
-                } catch (Throwable e) {
-                    throw new IllegalStateException("Invalid URL for Discord webhook: " + channelWebhooks.get(channel));
-                }
-            }
-            return webhookMap;
-        }
     }
 
     @Comment("Custom names to display wherever you use the \"%server%\" placeholder instead of their default name")

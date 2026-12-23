@@ -24,8 +24,8 @@ package com.chatterx.user;
 
 import net.kyori.adventure.audience.Audience;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
 import java.util.UUID;
 
 public class TestOnlineUser extends OnlineUser {
@@ -55,7 +55,7 @@ public class TestOnlineUser extends OnlineUser {
     }
 
     @Override
-    public boolean hasPermission(@Nullable String permission, boolean allowByDefault) {
+    public boolean hasPermission(@NotNull List<String> permissions, boolean allowByDefault) {
         return true;
     }
 

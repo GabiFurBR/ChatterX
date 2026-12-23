@@ -27,16 +27,13 @@ import com.chatterx.channel.Channel;
 import com.chatterx.user.ConsoleUser;
 import com.chatterx.user.OnlineUser;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Unmodifiable;
 
 import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 public class ChannelCommand extends CommandBase {
 
     public ChannelCommand(@NotNull ChatterX plugin) {
-        super(plugin.getChannels().getChannelCommandAliases(), "<channel>", plugin);
+        super("channel", plugin.getChannels().getChannelCommandAliases(), "<channel>", plugin);
     }
 
     @Override
@@ -55,21 +52,10 @@ public class ChannelCommand extends CommandBase {
     @Override
     @NotNull
     public List<String> onTabComplete(@NotNull OnlineUser player, @NotNull String[] args) {
-        if (args.length <= 1) {
-            return getUsableChannels(player).stream()
-                    .filter(val -> val.toLowerCase().startsWith((args.length == 1) ? args[0].toLowerCase() : ""))
-                    .sorted().toList();
-        }
-        return List.of();
-    }
-
-    @NotNull
-    @Unmodifiable
-    public Set<String> getUsableChannels(@NotNull OnlineUser player) {
-        return plugin.getChannels().getChannels().stream()
-                .filter(c -> c.canUserSend(player))
+        return complete(args, plugin.getChannels().getChannels().stream()
+                .filter(channel -> channel.canUserSend(player))
                 .map(Channel::getId)
-                .collect(Collectors.toSet());
+                .sorted());
     }
 
 }

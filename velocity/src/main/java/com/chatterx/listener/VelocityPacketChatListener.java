@@ -21,28 +21,25 @@
  */
 package com.chatterx.listener;
 
-import com.google.common.collect.Sets;
 import com.velocitypowered.api.event.AwaitingEventExecutor;
 import com.velocitypowered.api.event.EventTask;
 import com.velocitypowered.api.event.connection.DisconnectEvent;
 import com.velocitypowered.api.event.connection.PostLoginEvent;
-import com.velocitypowered.api.event.player.PlayerChatEvent;
 import com.velocitypowered.api.proxy.Player;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelDuplexHandler;
 import io.netty.channel.ChannelHandlerContext;
-import lombok.Getter;
-import com.chatterx.ChatterX;
+import io.netty.util.concurrent.EventExecutor;
 import com.chatterx.VelocityChatterX;
+import com.chatterx.user.VelocityUser;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.logging.Level;
 
@@ -60,12 +57,12 @@ public class VelocityPacketChatListener {
     private static final String LEGACY_COMMAND_PREFIX = "/";
 
     private final VelocityChatterX plugin;
-    @Getter
-    private final Set<UUID> chatterXEntries = Sets.newConcurrentHashSet();
+    private final PlayerListener players;
     private Internals internals;
 
-    public VelocityPacketChatListener(@NotNull VelocityChatterX plugin) {
+    public VelocityPacketChatListener(@NotNull VelocityChatterX plugin, @NotNull PlayerListener players) {
         this.plugin = plugin;
+        this.players = players;
     }
 
     /**
@@ -100,7 +97,7 @@ public class VelocityPacketChatListener {
             return;
         }
         removePlayer(player);
-        channel.pipeline().addBefore(internals.handlerName(), KEY, new PlayerChannelHandler(plugin, player, internals));
+        channel.pipeline().addBefore(internals.handlerName(), KEY, new PlayerChannelHandler(player));
     }
 
     public void removePlayer(@NotNull Player player) {
@@ -113,10 +110,12 @@ public class VelocityPacketChatListener {
     /**
      * The Velocity classes and methods needed, found once by name.
      *
-     * @param chatPackets chat packet class to its {@code getMessage()} method
+     * @param chatPackets     chat packet class to its {@code getMessage()} method
+     * @param acknowledgement missing in some older versions
      */
     record Internals(@NotNull Method getConnection, @NotNull Method getChannel, @NotNull String handlerName,
-                     @NotNull Map<Class<?>, Method> chatPackets, @Nullable Class<?> legacyChatPacket) {
+                     @NotNull Map<Class<?>, Method> chatPackets, @Nullable Class<?> legacyChatPacket,
+                     @Nullable Acknowledgement acknowledgement) {
 
         @Nullable
         static Internals find(@NotNull ClassLoader loader) {
@@ -144,7 +143,8 @@ public class VelocityPacketChatListener {
                         // An older or newer Velocity without this packet
                     }
                 }
-                return packets.isEmpty() ? null : new Internals(getConnection, getChannel, handler, packets, legacy);
+                return packets.isEmpty() ? null : new Internals(getConnection, getChannel, handler, packets, legacy,
+                        Acknowledgement.find(loader));
             } catch (ReflectiveOperationException | ClassCastException e) {
                 return null;
             }
@@ -157,6 +157,13 @@ public class VelocityPacketChatListener {
             } catch (ReflectiveOperationException | ClassCastException e) {
                 return null;
             }
+        }
+
+        /**
+         * @return whether this is a packet about chat, such as a message, a command or an acknowledgement
+         */
+        boolean isAboutChat(@NotNull Object packet) {
+            return packet.getClass().getName().startsWith(PACKETS);
         }
 
         /**
@@ -180,48 +187,96 @@ public class VelocityPacketChatListener {
         }
     }
 
-    public static class PlayerChannelHandler extends ChannelDuplexHandler implements VelocityChatListener {
+    /**
+     * Players tell the server how many signed messages they have seen, and part of the count comes in chat packets.
+     * When a packet does not get to the server the count still has to, or the server later disconnects the
+     * player with "Chat message validation failure".
+     *
+     * @param getLastSeen method of the 1.19.3+ chat packet
+     * @param packet      creates a packet that only has the count
+     */
+    record Acknowledgement(@NotNull Method getLastSeen, @NotNull Method getOffset, @NotNull Constructor<?> packet) {
 
-        private final VelocityChatterX plugin;
+        @Nullable
+        static Acknowledgement find(@NotNull ClassLoader loader) {
+            try {
+                final Method getLastSeen = Class.forName(PACKETS + "session.SessionPlayerChatPacket", false, loader)
+                        .getMethod("getLastSeenMessages");
+                return new Acknowledgement(getLastSeen, getLastSeen.getReturnType().getMethod("getOffset"),
+                        Class.forName(PACKETS + "ChatAcknowledgementPacket", false, loader).getConstructor(int.class));
+            } catch (ReflectiveOperationException e) {
+                return null;
+            }
+        }
+
+        @NotNull
+        Optional<Object> of(@NotNull Object chatPacket) {
+            if (!getLastSeen.getDeclaringClass().isInstance(chatPacket)) {
+                return Optional.empty();
+            }
+            try {
+                final int seen = (int) getOffset.invoke(getLastSeen.invoke(chatPacket));
+                return seen > 0 ? Optional.of(packet.newInstance(seen)) : Optional.empty();
+            } catch (ReflectiveOperationException e) {
+                return Optional.empty();
+            }
+        }
+
+    }
+
+    private class PlayerChannelHandler extends ChannelDuplexHandler {
+
         private final Player player;
-        private final Internals internals;
 
-        PlayerChannelHandler(@NotNull VelocityChatterX plugin, @NotNull Player player, @NotNull Internals internals) {
-            this.plugin = plugin;
+        PlayerChannelHandler(@NotNull Player player) {
             this.player = player;
-            this.internals = internals;
         }
 
         @Override
         public void channelRead(@NotNull ChannelHandlerContext ctx, @NotNull Object packet) throws Exception {
-            final Optional<String> message = internals.chatMessage(packet);
-            if (message.isEmpty()) {
+            if (!internals.isAboutChat(packet)) {
                 super.channelRead(ctx, packet);
                 return;
             }
-            this.dispatchEvent(message.get())
-                    .thenApply(event -> event.getResult().isAllowed() && handlePlayerChat(event))
-                    .thenAccept(allowed -> {
-                        if (allowed) {
-                            // Netty moves this back to the channel's own thread
-                            ctx.fireChannelRead(packet);
+
+            // The server checks the time and the count of these packets, so none may overtake another: the next one
+            // starts when this one has passed on, always in the thread of the connection
+            final EventExecutor thread = ctx.executor();
+            plugin.getPlayerTurns().run(player.getUniqueId(), () -> handle(packet)
+                    .thenAcceptAsync(next -> next.ifPresent(ctx::fireChannelRead), task -> {
+                        if (thread.inEventLoop()) {
+                            task.run();
+                        } else {
+                            thread.execute(task);
                         }
                     })
                     .exceptionally(error -> {
                         plugin.log(Level.SEVERE, "Failed to handle a chat message from " + player.getUsername(), error);
                         return null;
-                    });
+                    }));
         }
 
+        /**
+         * @return what Velocity gets: the packet, or what must get there in its place
+         */
         @NotNull
-        private CompletableFuture<PlayerChatEvent> dispatchEvent(@NotNull String message) {
-            return plugin.getServer().getEventManager().fire(new PlayerChatEvent(player, message));
+        private CompletableFuture<Optional<Object>> handle(@NotNull Object packet) {
+            final Optional<String> message = internals.chatMessage(packet);
+            // Velocity disconnects whoever sends characters that the game does not allow
+            if (message.isEmpty() || message.get().chars().anyMatch(PlayerChannelHandler::isIllegal)) {
+                return CompletableFuture.completedFuture(Optional.of(packet));
+            }
+            return plugin.getChatListener().ask(player, message.get()).thenApply(allowed -> {
+                if (allowed.isPresent() && !players.handlePlayerChat(VelocityUser.adapt(player, plugin), allowed.get())) {
+                    return Optional.of(packet);
+                }
+                return internals.acknowledgement() == null ? Optional.empty() : internals.acknowledgement().of(packet);
+            });
         }
 
-        @Override
-        @NotNull
-        public ChatterX plugin() {
-            return plugin;
+        private static boolean isIllegal(int character) {
+            return character == '§' || character < ' ' || character == 127;
         }
+
     }
 }

@@ -40,78 +40,100 @@ import com.chatterx.filter.ChatFilter;
 import com.chatterx.getter.DataGetter;
 import com.chatterx.getter.DefaultDataGetter;
 import com.chatterx.getter.LuckPermsDataGetter;
+import com.chatterx.listener.BukkitChatListener;
 import com.chatterx.listener.BukkitListener;
 import com.chatterx.placeholders.BukkitPlaceholderAPIReplacer;
-import com.chatterx.placeholders.DefaultReplacer;
-import com.chatterx.placeholders.PlaceholderReplacer;
+import com.chatterx.message.ChatQueue;
+import com.chatterx.placeholders.FormatFiller;
 import com.chatterx.user.BukkitUser;
 import com.chatterx.user.OnlineUser;
 import com.chatterx.util.Version;
 import com.chatterx.user.UserCache;
+import com.chatterx.user.UserCacheStore;
 import org.bukkit.command.CommandMap;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
 import space.arim.morepaperlib.MorePaperLib;
 
 import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.logging.Level;
 
 @Getter
 public class BukkitChatterX extends JavaPlugin implements ChatterX, BukkitEventProvider {
 
-    private MorePaperLib morePaperLib;
-    private BukkitAudiences audiences;
-    private final List<ChatFilter> filtersAndReplacers = new ArrayList<>();
-    private final List<PlaceholderReplacer> placeholderReplacers = new ArrayList<>();
+    /**
+     * On Paper, players and the console can already read the messages. The library that does it on Spigot needs a newer
+     * Adventure than the one that an old Paper has, so it is only used where it is needed.
+     */
+    private static final boolean NATIVE_AUDIENCES = Audience.class.isAssignableFrom(CommandSender.class);
 
+    private MorePaperLib morePaperLib;
+    @Getter(AccessLevel.NONE)
+    private BukkitAudiences audiences;
     @Setter
-    private Settings settings;
+    private volatile List<ChatFilter> filtersAndReplacers = List.of();
+    private final FormatFiller formatFiller = new FormatFiller(this);
+    private final ChatQueue chatQueue = new ChatQueue(this);
+    private final UserCacheStore userCacheStore = new UserCacheStore(this);
+
+    // Reloaded by a command while other threads handle the chat
     @Setter
-    private Locales locales;
+    private volatile Settings settings;
     @Setter
-    private Channels channels;
+    private volatile Locales locales;
     @Setter
-    private Filters filterSettings;
+    private volatile Channels channels;
     @Setter
-    private UserCache.Editor userCache;
+    private volatile Filters filterSettings;
+    @Setter
+    private volatile UserCache.Editor userCache;
     @Setter
     @Getter(AccessLevel.NONE)
-    private DiscordHook discordHook;
+    private volatile DiscordHook discordHook;
     private DataGetter dataGetter;
+    @Getter(AccessLevel.NONE)
+    private BukkitChatListener chatListener;
 
     @Override
     public void onEnable() {
         // Register audiences
-        audiences = BukkitAudiences.create(this);
+        if (!NATIVE_AUDIENCES) {
+            audiences = BukkitAudiences.create(this);
+        }
 
         // Load morePaperLib
         this.morePaperLib = new MorePaperLib(this);
 
-        // Load config and locale files
-        this.loadConfig();
+        // Load the configuration, messages and filters
+        if (!this.load()) {
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
 
-        //load filters
-        this.loadFilters();
 
         // Load discord hook
         this.loadDiscordHook();
 
         // Setup player data getter
-        if (isPluginPresent("LuckPerms")) {
-            this.dataGetter = new LuckPermsDataGetter();
-        } else {
-            this.dataGetter = new DefaultDataGetter();
-        }
+        this.dataGetter = this.<DataGetter>connect("LuckPerms", () -> new LuckPermsDataGetter())
+                .orElseGet(DefaultDataGetter::new);
 
         // Setup placeholder parser
-        this.placeholderReplacers.add(new DefaultReplacer(this));
-        if (getSettings().getPlaceholder().isUsePapi() && isPluginPresent("PlaceholderAPI")) {
-            this.placeholderReplacers.add(new BukkitPlaceholderAPIReplacer());
+        if (getSettings().getPlaceholder().isUsePapi()) {
+            connect("PlaceholderAPI", () -> new BukkitPlaceholderAPIReplacer()).ifPresent(formatFiller::setOtherPlugins);
         }
 
-        // Register events
-        getServer().getPluginManager().registerEvents(new BukkitListener(this), this);
+        // Register events. Plugins with the same priority run in the order in which they were registered: once the
+        // server runs, the chat listener comes after those of all the others
+        final BukkitListener players = new BukkitListener(this);
+        getServer().getPluginManager().registerEvents(players, this);
+        this.chatListener = new BukkitChatListener(this, players);
+        morePaperLib.scheduling().globalRegionalScheduler()
+                .run(() -> getServer().getPluginManager().registerEvents(chatListener, this));
 
         // Register commands & channel shortcuts
         BukkitCommand.Type.registerAll(this);
@@ -123,10 +145,14 @@ public class BukkitChatterX extends JavaPlugin implements ChatterX, BukkitEventP
         // Register API
         BukkitChatterXAPI.register(this);
 
-        // Initialise metrics and log
         this.checkForUpdates();
         this.warnIfHuskChatInstalled();
         log(Level.INFO, "Enabled ChatterX version " + this.getVersion());
+    }
+
+    @Override
+    public void onDisable() {
+        this.shutdown();
     }
 
     @Override
@@ -159,11 +185,6 @@ public class BukkitChatterX extends JavaPlugin implements ChatterX, BukkitEventP
                 .map(player -> BukkitUser.adapt(player, this));
     }
 
-    @Override
-    public Optional<OnlineUser> findPlayer(@NotNull String username) {
-        return Optional.ofNullable(getServer().getPlayer(username))
-                .map(player -> BukkitUser.adapt(player, this));
-    }
 
     @Override
     public @NotNull Collection<OnlineUser> getOnlinePlayers() {
@@ -175,6 +196,12 @@ public class BukkitChatterX extends JavaPlugin implements ChatterX, BukkitEventP
     @Override
     public @NotNull Collection<OnlineUser> getOnlinePlayersOnServer(@NotNull OnlineUser player) {
         return getOnlinePlayers();
+    }
+
+    @Override
+    @NotNull
+    public CompletableFuture<Optional<String>> askOtherPlugins(@NotNull OnlineUser player, @NotNull String text) {
+        return CompletableFuture.completedFuture(chatListener.ask(((BukkitUser) player).getPlayer(), text));
     }
 
     @Override
@@ -200,13 +227,17 @@ public class BukkitChatterX extends JavaPlugin implements ChatterX, BukkitEventP
     @NotNull
     @Override
     public Audience getAudience(@NotNull UUID user) {
-        return audiences.player(user);
+        if (!NATIVE_AUDIENCES) {
+            return audiences.player(user);
+        }
+        final Player player = getServer().getPlayer(user);
+        return player == null || !player.isOnline() ? Audience.empty() : (Audience) player;
     }
 
     @NotNull
     @Override
     public Audience getConsole() {
-        return audiences.console();
+        return NATIVE_AUDIENCES ? (Audience) getServer().getConsoleSender() : audiences.console();
     }
 
     @Override

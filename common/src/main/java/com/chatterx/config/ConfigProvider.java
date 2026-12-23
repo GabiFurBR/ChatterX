@@ -22,12 +22,9 @@
 
 package com.chatterx.config;
 
-import de.exlll.configlib.NameFormatters;
-import de.exlll.configlib.YamlConfigurationProperties;
-import de.exlll.configlib.YamlConfigurationStore;
-import de.exlll.configlib.YamlConfigurations;
 import com.chatterx.ChatterX;
 import com.chatterx.user.UserCache;
+import com.chatterx.user.UserCacheStore;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.IOException;
@@ -47,18 +44,32 @@ import java.util.stream.Stream;
  */
 public interface ConfigProvider {
 
-    @NotNull
-    YamlConfigurationProperties.Builder<?> YAML_CONFIGURATION_PROPERTIES = YamlConfigurationProperties.newBuilder()
-            .charset(StandardCharsets.UTF_8)
-            .setNameFormatter(NameFormatters.LOWER_UNDERSCORE);
-
+    /**
+     * Reads everything when the plugin starts
+     */
     default void loadConfig() {
         importHuskChatFiles();
-        loadSettings();
-        loadChannels();
-        loadFilterSettings();
-        loadLocales();
+        loadConfigFiles();
         loadUserCache();
+    }
+
+    /**
+     * Reads the files of the owner of the server. Nothing changes unless all of them can be read.
+     *
+     * @throws InvalidConfigException if there is a mistake in one of them
+     */
+    default void loadConfigFiles() {
+        final ConfigFiles files = new ConfigFiles(getPlugin());
+        final Settings settings = files.read(ConfigFiles.SETTINGS, Settings.class, Settings.CONFIG_HEADER);
+        final Channels channels = files.read(ConfigFiles.CHANNELS, Channels.class, Channels.CONFIG_HEADER);
+        final Filters filters = files.read(ConfigFiles.FILTERS, Filters.class, Filters.CONFIG_HEADER);
+        final Locales locales = files.readLocales(settings.getLanguage());
+        files.check(settings, channels);
+
+        setSettings(settings);
+        setChannels(channels);
+        setFilterSettings(filters);
+        setLocales(locales);
     }
 
     /**
@@ -79,19 +90,6 @@ public interface ConfigProvider {
     void setSettings(@NotNull Settings settings);
 
     /**
-     * Load the plugin settings from the config file
-     *
-     * @since 3.0
-     */
-    default void loadSettings() {
-        setSettings(YamlConfigurations.update(
-                getConfigDirectory().resolve("config.yml"),
-                Settings.class,
-                YAML_CONFIGURATION_PROPERTIES.header(Settings.CONFIG_HEADER).build()
-        ));
-    }
-
-    /**
      * Get the channel settings, read from the config file
      *
      * @return the channel settings
@@ -107,19 +105,6 @@ public interface ConfigProvider {
      * @since 3.0
      */
     void setChannels(@NotNull Channels channels);
-
-    /**
-     * Load the plugin channel settings from the config file
-     *
-     * @since 3.0
-     */
-    default void loadChannels() {
-        setChannels(YamlConfigurations.update(
-                getConfigDirectory().resolve("channels.yml"),
-                Channels.class,
-                YAML_CONFIGURATION_PROPERTIES.header(Channels.CONFIG_HEADER).build()
-        ));
-    }
 
 
     /**
@@ -140,19 +125,6 @@ public interface ConfigProvider {
     void setFilterSettings(@NotNull Filters Filters);
 
     /**
-     * Load the plugin Filter settings from the config file
-     *
-     * @since 3.0
-     */
-    default void loadFilterSettings() {
-        setFilterSettings(YamlConfigurations.update(
-                getConfigDirectory().resolve("filters.yml"),
-                Filters.class,
-                YAML_CONFIGURATION_PROPERTIES.header(Filters.CONFIG_HEADER).build()
-        ));
-    }
-
-    /**
      * Get the locales for the plugin
      *
      * @return the locales for the plugin
@@ -168,32 +140,6 @@ public interface ConfigProvider {
      * @since 3.0
      */
     void setLocales(@NotNull Locales locales);
-
-    /**
-     * Load the locales from the config file
-     *
-     * @since 3.0
-     */
-    default void loadLocales() {
-        final YamlConfigurationStore<Locales> store = new YamlConfigurationStore<>(
-                Locales.class, YAML_CONFIGURATION_PROPERTIES.header(Locales.CONFIG_HEADER).build()
-        );
-        // Read existing locales if present
-        final Path path = getConfigDirectory().resolve(String.format("messages-%s.yml", getSettings().getLanguage()));
-        if (Files.exists(path)) {
-            setLocales(store.load(path));
-            return;
-        }
-
-        // Otherwise, save and read the default locales
-        try (InputStream input = getResource(String.format("locales/%s.yml", getSettings().getLanguage()))) {
-            final Locales locales = store.read(input);
-            store.save(locales, path);
-            setLocales(locales);
-        } catch (Throwable e) {
-            getPlugin().log(Level.SEVERE, "An error occurred loading the locales (invalid lang code?)", e);
-        }
-    }
 
     /**
      * The first time ChatterX starts, copies the files of HuskChat 3.x from its folder, so servers moving over
@@ -244,19 +190,19 @@ public interface ConfigProvider {
 
     void setUserCache(@NotNull UserCache.Editor userCache);
 
+    /**
+     * Get what reads and writes the file of the user cache
+     */
+    @NotNull
+    UserCacheStore getUserCacheStore();
+
     default void loadUserCache() {
-        final Path cacheFile = getConfigDirectory().resolve("user_cache.yml");
-        setUserCache(cacheFile.toFile().exists()
-                ? YamlConfigurations.load(cacheFile, UserCache.Editor.class)
-                : new UserCache.Editor());
+        setUserCache(getUserCacheStore().load());
     }
 
     default void editUserCache(@NotNull Consumer<UserCache.Editor> userCache) {
         userCache.accept((UserCache.Editor) getUserCache());
-        YamlConfigurations.save(
-                getConfigDirectory().resolve("user_cache.yml"),
-                UserCache.class, getUserCache()
-        );
+        getUserCacheStore().saveLater();
     }
 
     /**

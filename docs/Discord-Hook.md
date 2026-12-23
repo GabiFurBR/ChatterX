@@ -1,9 +1,33 @@
-ChatterX supports displaying messages on Discord, either through webhooks for one-way communication or by using Spicord for two-way communication (some setup required).
+ChatterX can show the chat on Discord in two ways. Choose one of them:
 
-To enable Discord support, set `enabled` to `true` in the `discord:` section of [`config.yml`](config-files). You can then configure the bot and channel webhooks.
+* **Webhooks** send the messages of the game to Discord. There is nothing else to install.
+* **[Spicord](#spicord)** also brings the messages of Discord to the game. It is another plugin, and it needs a Discord bot.
+
+Both are in the `discord` section of [`config.yml`](config-files), and both need `enabled: true` at the top of it. Use `/chatterx reload` after changing them.
+
+`format_style` is how messages look on Discord. With `INLINE`, they look like messages of the player. With `EMBEDDED`, they are in a colored box.
 
 ## Webhooks
-Webhooks are a simple way to send messages to a Discord channel. You can create a webhook for a channel by going to the channel settings, then Integrations, then Webhooks. You can then create a webhook and copy the URL. In the ChatterX config, you can then add the webhook URL to the `channel_webhooks` section of the config.
+You can create a webhook by going to the settings of the Discord channel, then Integrations, then Webhooks. Copy its URL and put it in `channel_webhooks`, next to the ID of the channel in the game:
+
+```yaml
+discord:
+  enabled: true
+  format_style: INLINE
+  channel_webhooks:
+    global: https://discord.com/api/webhooks/123456789012345678/abcdef
+    staff: https://discord.com/api/webhooks/876543210987654321/ghijkl
+```
+
+Keep the URL secret: anyone who has it can write in that Discord channel. ChatterX never shows it in the console.
+
+If Spicord is installed, set `spicord.enabled` to `false`. Otherwise, ChatterX uses it and not the webhooks.
+
+### Good to know
+* If Discord cannot be reached or refuses a message, the chat of the game goes on, and the console says why once.
+* Discord limits how fast a webhook can write. ChatterX waits when Discord asks it to. When more than 100 messages of a channel are waiting, the oldest ones are not sent.
+* If you delete a webhook, ChatterX stops using it until the next `/chatterx reload`.
+* Discord does not accept some words in the name of a webhook, so with `INLINE` a player called `DiscordFan` is shown as `D*scordFan`.
 
 ## Spicord
 Spicord is a plugin that allows for two-way communication between Discord and Minecraft. You can find more information about Spicord [here](https://www.spigotmc.org/resources/spicord.64918/). Spicord can be installed on BungeeCord, Velocity, or Paper.
@@ -49,8 +73,28 @@ Note that you are required to enable the following gateway intents for your bot 
 ![Gateway intents](https://raw.githubusercontent.com/GabiFurBR/ChatterX/main/images/spicord-bot-intents.png)
 
 ### Configuring ChatterX
-Once you have created your bot and invited it to your server, you can configure ChatterX to use it. In the `discord:` section of the config, set `enabled` to `true` and `spicord.enabled` to `true`. You can then configure the bot and channel IDs. 
+Once you have created your bot and invited it to your server, you can configure ChatterX to use it. In the `discord:` section of the config, set `enabled` to `true` and `spicord.enabled` to `true`.
 
-To get the ID of a channel, ensure Developer Mode is enabled in your Discord settings, then right click a channel and select "Copy ID". All you need to do then is paste the ID into the config and map them to the corresponding in-game channel!
+To get the ID of a Discord channel, ensure Developer Mode is enabled in your Discord settings, then right click a channel and select "Copy ID". Then map the channels in both directions:
 
-Restart your server, and enjoy!
+```yaml
+discord:
+  enabled: true
+  spicord:
+    enabled: true
+    username_format: '@%discord_handle%'
+    # From the game to Discord
+    receive_channel_map:
+      global: '123456789012345678'
+    # From Discord to the game
+    send_channel_map:
+      '123456789012345678': global
+```
+
+Use `/chatterx reload`, and enjoy!
+
+### Messages from Discord
+* Anyone who can write in the Discord channel can talk in the game channel, even when it has a send permission. Choose who can see the Discord channel with care.
+* They go through the same [filters](filters-and-replacers) as the messages of players. If a filter stops one, the bot answers on Discord.
+* They are shown as plain text, in one line. Images and stickers are not shown.
+* On a proxy, connect Discord to a channel with a `GLOBAL` scope. Discord users are not on any server, so nobody sees what they write in a `LOCAL` channel.

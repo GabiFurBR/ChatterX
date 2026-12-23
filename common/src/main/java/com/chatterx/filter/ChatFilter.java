@@ -31,26 +31,58 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.logging.Level;
 
 /**
  * An abstract representation of a chat filterer
  */
 @SuppressWarnings("FieldMayBeFinal")
 @Getter
-@Setter
-@AllArgsConstructor
+@RequiredArgsConstructor
 public abstract class ChatFilter {
-
     protected final FilterSettings settings;
+    @Getter(AccessLevel.NONE)
+    private final AtomicBoolean failed = new AtomicBoolean();
 
     /**
-     * Takes a user's message and returns true if the message passes the filter
+     * Takes a user's message and returns true if the message passes the filter. Another filter may still stop
+     * the message: a filter that remembers messages does so in {@link #onAccepted(OnlineUser, String)}.
      *
      * @param message The user's message
      * @return {@code true} if the filter allows the message to pass; {@code false} otherwise
      */
     public abstract boolean isAllowed(@NotNull OnlineUser sender, @NotNull String message);
+
+    /**
+     * Called when every filter allowed the message
+     *
+     * @param message The user's message
+     */
+    public void onAccepted(@NotNull OnlineUser sender, @NotNull String message) {
+    }
+
+    /**
+     * Tells the console, when the filter starts, what the owner should know about its settings
+     */
+    void report(@NotNull BiConsumer<Level, String> console) {
+    }
+
+    /**
+     * Whether the messages of this user skip this filter
+     */
+    public boolean isIgnoredBy(@NotNull OnlineUser sender) {
+        return sender.hasPermission(getIgnorePermission(), false);
+    }
+
+    /**
+     * @return {@code true} the first time it is called, so a filter that always fails does not flood the console
+     */
+    boolean isFirstFailure() {
+        return failed.compareAndSet(false, true);
+    }
 
     /**
      * The ID of the locale to send the player if their message fails the filter
@@ -74,6 +106,7 @@ public abstract class ChatFilter {
     @Polymorphic
     @PolymorphicTypes({
             @PolymorphicTypes.Type(type = FilterSettings.class, alias = "filter"),
+            @PolymorphicTypes.Type(type = AdvertisingFilterer.AdvertisingFilterSettings.class, alias = "advertising"),
             @PolymorphicTypes.Type(type = CapsFilter.CapsFilterSettings.class, alias = "caps"),
             @PolymorphicTypes.Type(type = ProfanityFilterer.ProfanityFilterSettings.class, alias = "profanity"),
             @PolymorphicTypes.Type(type = SpamFilter.SpamFilterSettings.class, alias = "spam"),
@@ -87,6 +120,13 @@ public abstract class ChatFilter {
         private List<String> channels = List.of("global", "local");
         private boolean privateMessages = true;
         private boolean broadcastMessages = false;
+
+        void copy(@NotNull FilterSettings other) {
+            this.enabled = other.enabled;
+            this.channels = other.channels;
+            this.privateMessages = other.privateMessages;
+            this.broadcastMessages = other.broadcastMessages;
+        }
     }
 
     @Getter
@@ -120,6 +160,15 @@ public abstract class ChatFilter {
 
         public ReplacerFilter(@NotNull FilterSettings settings) {
             super(settings);
+        }
+
+        /**
+         * Operators have every permission that is not set, and they want their emojis too: only a permission that
+         * was given turns a replacer off.
+         */
+        @Override
+        public boolean isIgnoredBy(@NotNull OnlineUser sender) {
+            return sender.hasGivenPermission(getIgnorePermission());
         }
 
         /**

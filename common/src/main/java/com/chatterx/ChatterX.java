@@ -22,54 +22,65 @@
 
 package com.chatterx;
 
+import com.chatterx.channel.Channel;
 import com.chatterx.config.ConfigProvider;
+import com.chatterx.config.InvalidConfigException;
+import com.chatterx.config.Settings;
 import com.chatterx.discord.DiscordHook;
 import com.chatterx.discord.SpicordHook;
 import com.chatterx.discord.WebHook;
 import com.chatterx.event.EventProvider;
 import com.chatterx.filter.FilterProvider;
 import com.chatterx.getter.DataGetter;
-import com.chatterx.placeholders.PlaceholderReplacer;
+import com.chatterx.message.ChatMessage;
+import com.chatterx.message.ChatQueue;
+import com.chatterx.placeholders.FormatFiller;
 import com.chatterx.user.OnlineUser;
 import com.chatterx.util.AudiencesProvider;
 import com.chatterx.util.UpdateChecker;
 import com.chatterx.util.Version;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
-import java.util.List;
+import java.util.Comparator;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 
 public interface ChatterX extends AudiencesProvider, ConfigProvider, FilterProvider, EventProvider {
 
-    // Initialize webhook dispatcher
+    /**
+     * Connects to Discord as the settings say, in place of what was running. The chat does not depend on it.
+     */
     default void loadDiscordHook() {
-        if (getSettings().getDiscord().isEnabled()) {
-            setDiscordHook(getSettings().getDiscord().getSpicord().isEnabled() && isPluginPresent("Spicord")
-                    ? new SpicordHook(this) : new WebHook(this));
+        try {
+            getDiscordHook().ifPresent(DiscordHook::close);
+            setDiscordHook(null);
+            final Settings.DiscordSettings settings = getSettings().getDiscord();
+            if (settings.isEnabled()) {
+                setDiscordHook(settings.getSpicord().isEnabled() && isPluginPresent("Spicord")
+                        ? new SpicordHook(this) : new WebHook(this));
+            }
+        } catch (Throwable e) {
+            log(Level.WARNING, "Could not connect to Discord, so the chat is only in the game", e);
         }
     }
 
     @NotNull
-    List<PlaceholderReplacer> getPlaceholderReplacers();
+    FormatFiller getFormatFiller();
 
-    default CompletableFuture<String> replacePlaceholders(@NotNull OnlineUser player, @NotNull String message) {
-        CompletableFuture<String> future = CompletableFuture.completedFuture(message);
-        for (PlaceholderReplacer replacer : getPlaceholderReplacers()) {
-            future = future.thenComposeAsync(toFormat -> replacer.formatPlaceholders(toFormat, player));
-        }
-        return future;
-    }
+    @NotNull
+    ChatQueue getChatQueue();
 
     @NotNull
     DataGetter getDataGetter();
 
     Optional<DiscordHook> getDiscordHook();
 
-    void setDiscordHook(@NotNull DiscordHook discordHook);
+    void setDiscordHook(@Nullable DiscordHook discordHook);
 
     @NotNull
     Version getVersion();
@@ -82,7 +93,24 @@ public interface ChatterX extends AudiencesProvider, ConfigProvider, FilterProvi
 
     Optional<OnlineUser> getPlayer(@NotNull UUID uuid);
 
-    Optional<OnlineUser> findPlayer(@NotNull String username);
+    /**
+     * Finds an online player by name, in any case, or by the beginning of the name
+     *
+     * @param searcher who is looking. Players hidden from this person are not found.
+     */
+    @NotNull
+    default Optional<OnlineUser> findPlayer(@NotNull OnlineUser searcher, @NotNull String name) {
+        if (name.isBlank()) {
+            return Optional.empty();
+        }
+        return getOnlinePlayers().stream()
+                .filter(player -> player.getName().equalsIgnoreCase(name) || !player.equals(searcher)
+                        && player.getName().regionMatches(true, 0, name, 0, name.length()))
+                .filter(searcher::canSee)
+                .min(Comparator.comparing((OnlineUser player) -> !player.getName().equals(name))
+                        .thenComparing(player -> player.getName().length())
+                        .thenComparing(OnlineUser::getName, String.CASE_INSENSITIVE_ORDER));
+    }
 
     @NotNull
     Collection<OnlineUser> getOnlinePlayers();
@@ -92,9 +120,91 @@ public interface ChatterX extends AudiencesProvider, ConfigProvider, FilterProvi
 
     boolean isPluginPresent(@NotNull String dependency);
 
+    /**
+     * Uses another plugin if it is installed
+     *
+     * @return empty if it is not installed or did not start: ChatterX goes on without it
+     */
+    @NotNull
+    default <T> Optional<T> connect(@NotNull String dependency, @NotNull Supplier<T> connection) {
+        if (!isPluginPresent(dependency)) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(connection.get());
+        } catch (Throwable e) {
+            log(Level.WARNING, dependency + " is installed but did not start, so ChatterX goes on without it", e);
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Shows the other plugins of the platform what a player wants to say, as the platform does with its own chat. They
+     * can change the text or, if the player is muted, stop it.
+     *
+     * @return the text to say, or empty if another plugin stopped it
+     */
+    @NotNull
+    CompletableFuture<Optional<String>> askOtherPlugins(@NotNull OnlineUser player, @NotNull String text);
+
+    /**
+     * Says something in a channel from a command, which the platform does not know to be chat
+     *
+     * @return completes when the message is on its way, or when it was stopped
+     */
+    @NotNull
+    default CompletableFuture<Void> chatInChannel(@NotNull OnlineUser sender, @NotNull Channel channel, @NotNull String text) {
+        // With a space before it, nobody takes "/home" for a command
+        final CompletableFuture<Optional<String>> answer = sender.isPlayer()
+                ? askOtherPlugins(sender, text.startsWith("/") ? " " + text : text)
+                : CompletableFuture.completedFuture(Optional.of(text));
+        return answer.thenAccept(allowed -> allowed.map(String::strip).filter(said -> !said.isEmpty())
+                        .ifPresent(said -> new ChatMessage(channel, sender, said, this).dispatch()))
+                .exceptionally(error -> {
+                    log(Level.SEVERE, "Failed to handle a chat message from " + sender.getName(), error);
+                    return null;
+                });
+    }
+
     @NotNull
     default UpdateChecker getUpdateChecker() {
         return new UpdateChecker(getVersion());
+    }
+
+    /**
+     * Reads everything that the plugin needs to start
+     *
+     * @return whether it can start. If it cannot, the console says why.
+     */
+    default boolean load() {
+        try {
+            loadConfig();
+            loadFilters();
+            return true;
+        } catch (InvalidConfigException e) {
+            log(Level.SEVERE, "ChatterX did not start. " + e.getMessage() + ". Correct it and restart the server.");
+            return false;
+        }
+    }
+
+    /**
+     * Reads the files of the owner again. If there is a mistake in one of them, everything stays as it was.
+     *
+     * @throws InvalidConfigException says what is wrong
+     */
+    default void reload() {
+        loadConfigFiles();
+        loadFilters();
+        loadDiscordHook();
+    }
+
+    /**
+     * Sends the messages that are on their way and saves what is left to save. The server is about to stop.
+     */
+    default void shutdown() {
+        getChatQueue().close(2000);
+        getUserCacheStore().close();
+        getDiscordHook().ifPresent(DiscordHook::close);
     }
 
     default void checkForUpdates() {

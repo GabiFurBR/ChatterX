@@ -29,25 +29,26 @@ import lombok.NoArgsConstructor;
 import com.chatterx.user.OnlineUser;
 import org.jetbrains.annotations.NotNull;
 
-import java.time.Instant;
-import java.util.HashMap;
-import java.util.LinkedList;
-import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 
 /**
  * A {@link ChatFilter} that filters against users sending too many messages into the chat
  */
 public class SpamFilter extends ChatFilter {
 
-    /**
-     * Map of user {@link UUID}s to a queue recording the timestamps of when that user
-     * last sent a message, used to calculate if the user is sending messages too quickly.
-     */
-    private final HashMap<UUID, LinkedList<Long>> userMessageQueues;
+    private final int limit;
+    private final RecentMessages recentMessages;
 
     public SpamFilter(@NotNull FilterSettings settings) {
+        this(settings, () -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime()));
+    }
+
+    SpamFilter(@NotNull FilterSettings settings, @NotNull LongSupplier millis) {
         super(settings);
-        this.userMessageQueues = new HashMap<>();
+        final SpamFilterSettings spam = (SpamFilterSettings) settings;
+        this.limit = Math.max(1, spam.getMessagesPerPeriod());
+        this.recentMessages = new RecentMessages(limit, TimeUnit.SECONDS.toMillis(spam.getPeriodSeconds()), millis);
     }
 
     @NotNull
@@ -57,21 +58,12 @@ public class SpamFilter extends ChatFilter {
 
     @Override
     public boolean isAllowed(@NotNull OnlineUser player, @NotNull String message) {
-        if (!userMessageQueues.containsKey(player.getUuid())) {
-            userMessageQueues.put(player.getUuid(), new LinkedList<>());
-        }
-        final long currentTimestamp = Instant.now().getEpochSecond();
-        if (!userMessageQueues.get(player.getUuid()).isEmpty()) {
-            final SpamFilterSettings spam = (SpamFilterSettings) settings;
-            if (currentTimestamp > userMessageQueues.get(player.getUuid()).getLast() + spam.getPeriodSeconds()) {
-                userMessageQueues.get(player.getUuid()).removeLast();
-            }
-            if (userMessageQueues.get(player.getUuid()).size() > spam.getMessagesPerPeriod()) {
-                return false;
-            }
-        }
-        userMessageQueues.get(player.getUuid()).addFirst(currentTimestamp);
-        return true;
+        return recentMessages.of(player.getUuid()).size() < limit;
+    }
+
+    @Override
+    public void onAccepted(@NotNull OnlineUser player, @NotNull String message) {
+        recentMessages.add(player.getUuid(), message);
     }
 
     @Override

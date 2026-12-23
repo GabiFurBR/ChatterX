@@ -29,24 +29,36 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.logging.Level;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 public class RegexFilter extends ChatFilter {
 
+    private final List<Pattern> patterns = new ArrayList<>();
+    private final List<String> invalidPatterns = new ArrayList<>();
+
     public RegexFilter(@NotNull FilterSettings settings) {
         super(settings);
+        for (String pattern : ((RegexFilterSettings) settings).getPatterns()) {
+            try {
+                patterns.add(Pattern.compile(pattern));
+            } catch (PatternSyntaxException e) {
+                invalidPatterns.add("%s (%s)".formatted(pattern, e.getDescription()));
+            }
+        }
     }
 
     @Override
     public boolean isAllowed(@NotNull OnlineUser sender, @NotNull String message) {
-        if (!settings.isEnabled()) {
-            return true;
-        }
-        for (String pattern : ((RegexFilterSettings) settings).getPatterns()) {
-            if (message.matches(pattern)) {
-                return false;
-            }
-        }
-        return true;
+        return patterns.stream().noneMatch(pattern -> pattern.matcher(message).matches());
+    }
+
+    @Override
+    void report(@NotNull BiConsumer<Level, String> console) {
+        invalidPatterns.forEach(pattern -> console.accept(Level.WARNING,
+                "This pattern of the REGEX filter in filters.yml is not valid and will be ignored: " + pattern));
     }
 
     @Override
@@ -69,6 +81,10 @@ public class RegexFilter extends ChatFilter {
     @Getter
     @Configuration
     public static class RegexFilterSettings extends FilterSettings {
+        /**
+         * Regular expressions of the messages to stop. The whole message has to match: {@code .*word.*} finds a word
+         * anywhere, and {@code (?i)} at the start ignores upper and lower case
+         */
         private List<String> patterns = new ArrayList<>();
 
         private RegexFilterSettings() {

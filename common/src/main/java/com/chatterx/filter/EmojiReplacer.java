@@ -29,10 +29,10 @@ import lombok.NoArgsConstructor;
 import com.chatterx.user.OnlineUser;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.HashMap;
-import java.util.Locale;
+import java.util.Arrays;
 import java.util.Map;
-import java.util.StringJoiner;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 /**
  * A {@link ReplacerFilter} that replaces chat emoji with the character emote
@@ -46,26 +46,20 @@ public class EmojiReplacer extends ChatFilter.ReplacerFilter {
     @Override
     @NotNull
     public String replace(@NotNull String message) {
-        String[] words = message.split(" ");
-        StringJoiner replacedMessage = new StringJoiner(" ");
+        // The -1 keeps the spaces at the end of the message
+        return Arrays.stream(message.split(" ", -1)).map(this::replaceWord).collect(Collectors.joining(" "));
+    }
+
+    @NotNull
+    private String replaceWord(@NotNull String word) {
         final EmojiReplacerSettings settings = (EmojiReplacerSettings) this.settings;
-        for (String word : words) {
-            for (String emoteFormat : settings.getEmoji().keySet()) {
-                if (!settings.isCaseInsensitive()) {
-                    if (word.equals(emoteFormat)) {
-                        word = settings.getEmoji().get(emoteFormat);
-                        break;
-                    }
-                } else {
-                    if (word.toLowerCase(Locale.ROOT).equals(emoteFormat)) {
-                        word = settings.getEmoji().get(emoteFormat);
-                        break;
-                    }
-                }
-            }
-            replacedMessage.add(word);
+        if (!settings.isCaseInsensitive()) {
+            return settings.getEmoji().getOrDefault(word, word);
         }
-        return replacedMessage.toString();
+        return settings.getEmoji().entrySet().stream()
+                .filter(emoji -> emoji.getKey().equalsIgnoreCase(word))
+                .map(Map.Entry::getValue)
+                .findFirst().orElse(word);
     }
 
     @NotNull
@@ -94,8 +88,8 @@ public class EmojiReplacer extends ChatFilter.ReplacerFilter {
     @Configuration
     @NoArgsConstructor(access = AccessLevel.PRIVATE)
     public static class EmojiReplacerSettings extends FilterSettings {
-        private boolean caseInsensitive = false;
-        private Map<String, String> emoji = new HashMap<>(Map.of(
+        boolean caseInsensitive = false;
+        Map<String, String> emoji = new TreeMap<>(Map.of(
                 ":)", "☺",
                 ":smile:", "☺",
                 ":-)", "☺",

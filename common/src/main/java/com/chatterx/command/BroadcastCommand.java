@@ -27,26 +27,21 @@ import com.chatterx.message.BroadcastMessage;
 import com.chatterx.user.OnlineUser;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.StringJoiner;
 
 public class BroadcastCommand extends CommandBase {
 
     public BroadcastCommand(@NotNull ChatterX plugin) {
-        super(plugin.getSettings().getBroadcastCommand().getBroadcastAliases(), "<message>", plugin);
+        super("broadcast", plugin.getSettings().getBroadcastCommand().getBroadcastAliases(), "<message>", plugin);
         this.operatorOnly = true;
     }
 
     @Override
     public void onExecute(@NotNull OnlineUser player, @NotNull String[] args) {
-        if (args.length >= 1) {
-            StringJoiner message = new StringJoiner(" ");
-            for (String argument : args) {
-                message.add(argument);
-            }
-            new BroadcastMessage(player, message.toString(), plugin).dispatch();
-        } else {
+        if (args.length == 0) {
             plugin.getLocales().sendMessage(player, "error_invalid_syntax", getUsage());
+            return;
         }
+        new BroadcastMessage(player, String.join(" ", args), plugin).dispatch();
     }
 
 }

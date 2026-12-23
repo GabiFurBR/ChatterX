@@ -10,6 +10,9 @@ The first time it starts, ChatterX copies `config.yml`, `channels.yml`, `filters
 
 This only happens while ChatterX has no `config.yml` of its own.
 
+## Accents and other alphabets
+HuskChat stopped every message with an accent, an emoji or a letter of another alphabet, and the imported `filters.yml` still does. If your players need them, turn `ASCII` off in that file and use `/chatterx reload`. The console reminds you of it on every start.
+
 ## Permissions
 ChatterX permissions start with `chatterx.` instead of `huskchat.`, for example `chatterx.command.broadcast`.
 

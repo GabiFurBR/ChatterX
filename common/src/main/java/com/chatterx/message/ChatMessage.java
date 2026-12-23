@@ -22,20 +22,28 @@
 
 package com.chatterx.message;
 
+import com.chatterx.ChatterX;
+import com.chatterx.channel.Channel;
+import com.chatterx.channel.Channel.BroadcastScope;
+import com.chatterx.command.CommandBase;
+import com.chatterx.command.LocalSpyCommand;
+import com.chatterx.config.Locales;
+import com.chatterx.config.Settings;
+import com.chatterx.event.ChatMessageEvent;
+import com.chatterx.user.ConsoleUser;
+import com.chatterx.user.OnlineUser;
+import com.chatterx.user.UserCache.SpyColor;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
-import com.chatterx.ChatterX;
-import com.chatterx.channel.Channel;
-import com.chatterx.user.ConsoleUser;
-import com.chatterx.user.OnlineUser;
-import com.chatterx.user.UserCache;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.HashSet;
+import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.CompletableFuture;
 import java.util.logging.Level;
 
 /**
@@ -46,7 +54,6 @@ public class ChatMessage {
 
     @Getter(AccessLevel.PRIVATE)
     private final ChatterX plugin;
-
     @Setter
     private Channel channel;
     @Setter
@@ -68,108 +75,124 @@ public class ChatMessage {
      * @return true if the message should be canceled (thus not passed through)
      */
     public boolean dispatch() {
-        final AtomicReference<Channel> channel = new AtomicReference<>(this.getChannel());
-        if (!getChannel().canUserSend(getSender())) {
-            getPlugin().getLocales().sendMessage(getSender(), "error_no_permission_send", channel.get().getId());
+        if (!canSend()) {
             return true;
+        }
+
+        final Optional<String> filtered = plugin.filter(sender, message, plugin.getChannelFilters(channel));
+        if (filtered.isEmpty()) {
+            return true;
+        }
+        setMessage(filtered.get());
+
+        // Non-passthrough messages should always be canceled in the proxy-specific code
+        final boolean cancel = !channel.getBroadcastScope().isPassThrough();
+
+        // The events API has no effect on what the backend shows of messages in passthrough channels.
+        plugin.getChatQueue().add(plugin.fireChatMessageEvent(sender, message, channel.getId())
+                .thenCompose(this::prepare));
+        return cancel;
+    }
+
+    private boolean canSend() {
+        final Locales locales = plugin.getLocales();
+        if (!channel.canUserSend(sender)) {
+            locales.sendMessage(sender, "error_no_permission_send", channel.getId());
+            return false;
         }
 
         // Verify that the player is not sending a message from a server where channel access is restricted
-        if (channel.get().isServerRestricted(getSender().getServerName())) {
-            getPlugin().getLocales().sendMessage(getSender(), "error_channel_restricted_server", channel.get().getId());
-            return true;
+        if (channel.isServerRestricted(sender.getServerName())) {
+            locales.sendMessage(sender, "error_channel_restricted_server", channel.getId());
+            return false;
         }
-
-        // Determine the players who will receive the message;
-        Channel.BroadcastScope scope = channel.get().getBroadcastScope();
 
         // There's no point in allowing the console to send to local chat as it's not actually in any servers;
         // the message won't get sent to anyone
-        if (getSender() instanceof ConsoleUser && (scope == Channel.BroadcastScope.LOCAL ||
-                scope == Channel.BroadcastScope.LOCAL_PASSTHROUGH)) {
-            getPlugin().getLocales().sendMessage(getSender(), "error_console_local_scope");
-            return true;
+        if (sender instanceof ConsoleUser && isLocal()) {
+            locales.sendMessage(sender, "error_console_local_scope");
+            return false;
         }
+        return true;
+    }
 
-        final Optional<String> formatted = getPlugin().filter(getSender(), getMessage(), getPlugin().getChannelFilters(channel.get()));
-        if (formatted.isEmpty()) {
-            return true;
+    /**
+     * Another plugin may have changed anything, even the channel: from here on, only the rules of that channel count
+     */
+    @NotNull
+    private CompletableFuture<Runnable> prepare(@NotNull ChatMessageEvent event) {
+        final Delivery delivery = new Delivery(plugin);
+        if (event.isCancelled()) {
+            return delivery.ready();
         }
-        setMessage(formatted.get());
+        setSender(event.getSender());
+        setMessage(event.getMessage());
+        plugin.getChannels().getChannel(event.getChannelId()).ifPresent(this::setChannel);
 
-        HashSet<OnlineUser> messageRecipients = new HashSet<>();
-        switch (scope) {
-            case GLOBAL, GLOBAL_PASSTHROUGH -> messageRecipients.addAll(getPlugin().getOnlinePlayers());
-            case LOCAL, LOCAL_PASSTHROUGH ->
-                    messageRecipients.addAll(getPlugin().getOnlinePlayersOnServer(getSender()));
-            default -> {
-            } // No message recipients if the channel is exclusively passed through; let the backend handle it
+        final Locales locales = plugin.getLocales();
+        final List<OnlineUser> recipients = getRecipients();
+        delivery.run(this::log);
+        if (!recipients.isEmpty()) {
+            delivery.send(recipients, locales.getChannelMessage(sender, channel, message, plugin));
         }
+        return delivery.sendToSpies(getSpies(),
+                        color -> locales.getLocalSpyMessage(color, sender, channel, message, plugin))
+                .run(this::postToDiscord)
+                .ready();
+    }
 
-        // The events API has no effect on messages in passthrough channels.
-        // Local/global passthrough channels will have their proxy-side message affected,
-        // and non-passthrough messages will also be affected by the API.
-        getPlugin().fireChatMessageEvent(getSender(), getMessage(), channel.get().getId()).thenAccept(event -> {
-            if (event.isCancelled()) {
-                return;
+    @NotNull
+    private List<OnlineUser> getRecipients() {
+        final Collection<OnlineUser> inScope = switch (channel.getBroadcastScope()) {
+            case GLOBAL, GLOBAL_PASSTHROUGH -> plugin.getOnlinePlayers();
+            case LOCAL, LOCAL_PASSTHROUGH -> plugin.getOnlinePlayersOnServer(sender);
+            // No message recipients if the channel is exclusively passed through; let the backend handle it
+            case PASSTHROUGH -> List.of();
+        };
+        return inScope.stream()
+                .filter(player -> player.equals(sender) || channel.canUserReceive(player))
+                .filter(player -> !channel.isServerRestricted(player.getServerName()))
+                .toList();
+    }
+
+    /**
+     * @return who sees the messages of local channels from another server
+     */
+    @NotNull
+    private Map<OnlineUser, SpyColor> getSpies() {
+        final Settings.LocalSpySettings settings = plugin.getSettings().getLocalSpy();
+        if (!isLocal() || !settings.isEnabled()
+                || settings.getExcludedLocalChannels().stream().anyMatch(channel.getId()::equalsIgnoreCase)) {
+            return Map.of();
+        }
+        final Map<OnlineUser, SpyColor> spies = plugin.getUserCache().getLocalSpies(sender.getServerName(), plugin);
+        final CommandBase command = new LocalSpyCommand(plugin);
+        spies.keySet().removeIf(spy -> {
+            if (!command.canUse(spy)) {
+                plugin.editUserCache(cache -> cache.removeLocalSpy(spy));
+                return true;
             }
-
-            // Handle event changes
-            setSender(event.getSender());
-            setMessage(event.getMessage());
-            if (!event.getChannelId().equals(channel.get().getId())) {
-                getPlugin().getChannels().getChannel(event.getChannelId()).ifPresent(channel::set);
-            }
-
-            // Dispatch message to all applicable users in the scope with permission who are not on a restricted server
-            messageRecipients.forEach(recipient -> {
-                boolean isSender = recipient.getUuid().equals(getSender().getUuid());
-                if (!isSender && !getChannel().canUserReceive(recipient)) {
-                    return;
-                }
-
-                if (channel.get().isServerRestricted(recipient.getServerName())) {
-                    return;
-                }
-                getPlugin().getLocales().sendChannelMessage(recipient, getSender(), channel.get(), getMessage(), getPlugin());
-
-
-                // If the message is on a local channel, dispatch local spy messages to appropriate spies.
-                if (getPlugin().getSettings().getLocalSpy().isEnabled()
-                        && !getPlugin().getSettings().getLocalSpy().getExcludedLocalChannels().contains(channel.get().getId())
-                        && scope.isOneOf(Channel.BroadcastScope.LOCAL, Channel.BroadcastScope.LOCAL_PASSTHROUGH)) {
-                    final Map<OnlineUser, UserCache.SpyColor> spies = getPlugin().getUserCache()
-                            .getLocalSpies(getSender().getServerName(), getPlugin());
-                    for (OnlineUser spy : spies.keySet()) {
-                        if (spy.getUuid().equals(getSender().getUuid())) {
-                            continue;
-                        }
-                        if (!spy.hasPermission("chatterx.command.localspy", false)) {
-                            plugin.editUserCache(c -> c.removeLocalSpy(spy));
-                            continue;
-                        }
-                        final UserCache.SpyColor color = spies.get(spy);
-                        getPlugin().getLocales().sendLocalSpy(spy, color, getSender(), channel.get(), getMessage(), getPlugin());
-                    }
-                }
-            });
-
-            // Log a message to console if enabled on the channel
-            if (channel.get().isLogToConsole()) {
-                final String logFormat = getPlugin().getChannels().getChannelLogFormat()
-                        .replaceAll("%channel%", channel.get().getId().toUpperCase())
-                        .replaceAll("%sender%", getSender().getName());
-                getPlugin().log(Level.INFO, logFormat + getMessage());
-            }
-
-            // Dispatch message to a Discord webhook if enabled
-            if (getPlugin().getSettings().getDiscord().isEnabled()) {
-                getPlugin().getDiscordHook().ifPresent(hook -> hook.postMessage(this));
-            }
+            return spy.equals(sender);
         });
+        return spies;
+    }
 
-        // Non-passthrough messages should always be canceled in the proxy-specific code
-        return !scope.isPassThrough();
+    private boolean isLocal() {
+        return channel.getBroadcastScope().isOneOf(BroadcastScope.LOCAL, BroadcastScope.LOCAL_PASSTHROUGH);
+    }
+
+    private void log() {
+        if (channel.isLogToConsole()) {
+            plugin.log(Level.INFO, plugin.getChannels().getChannelLogFormat()
+                    .replace("%channel%", channel.getId().toUpperCase(Locale.ROOT))
+                    .replace("%sender%", sender.getName()) + message);
+        }
+    }
+
+    private void postToDiscord() {
+        if (plugin.getSettings().getDiscord().isEnabled()) {
+            plugin.getDiscordHook().ifPresent(hook -> hook.postMessage(this));
+        }
     }
 
 }

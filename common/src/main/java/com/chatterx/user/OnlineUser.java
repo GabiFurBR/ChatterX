@@ -30,6 +30,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.TestOnly;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -48,6 +49,20 @@ public abstract class OnlineUser extends User {
     @TestOnly
     protected OnlineUser(@NotNull String username, @NotNull UUID uuid) {
         super(username, uuid);
+    }
+
+    /**
+     * @return {@code false} for the console and for people who are not in the game, such as Discord users
+     */
+    public boolean isPlayer() {
+        return true;
+    }
+
+    /**
+     * @return {@code false} if another plugin hides the other player from this one, as vanish plugins do
+     */
+    public boolean canSee(@NotNull OnlineUser other) {
+        return true;
     }
 
     /**
@@ -90,15 +105,17 @@ public abstract class OnlineUser extends User {
      * @param allowByDefault whether to allow the permission by default if it is not set
      * @return whether the player has the permission
      */
-    public boolean hasPermission(@Nullable String permission, boolean allowByDefault) {
-        if (permission == null) {
-            return allowByDefault || isOperator();
-        }
-        Optional<Boolean> setting = getPermissionSetting(permission);
-        if (setting.isEmpty() && permission.startsWith(PERMISSION_PREFIX)) {
-            setting = getPermissionSetting(HUSKCHAT_PERMISSION_PREFIX + permission.substring(PERMISSION_PREFIX.length()));
-        }
-        return setting.orElse(allowByDefault || isOperator());
+    public final boolean hasPermission(@Nullable String permission, boolean allowByDefault) {
+        return hasPermission(permission == null ? List.of() : List.of(permission), allowByDefault);
+    }
+
+    /**
+     * Like {@link #hasPermission(String, boolean)}, for something with more than one permission: the first one that
+     * is set counts.
+     */
+    public boolean hasPermission(@NotNull List<String> permissions, boolean allowByDefault) {
+        return permissions.stream().flatMap(permission -> findPermissionSetting(permission).stream()).findFirst()
+                .orElseGet(() -> allowByDefault || isOperator());
     }
 
     /**
@@ -106,11 +123,14 @@ public abstract class OnlineUser extends User {
      * not get it automatically. For options such as silent joins, which an operator should not get by accident.
      */
     public boolean hasGivenPermission(@NotNull String permission) {
-        Optional<Boolean> setting = getPermissionSetting(permission);
-        if (setting.isEmpty() && permission.startsWith(PERMISSION_PREFIX)) {
-            setting = getPermissionSetting(HUSKCHAT_PERMISSION_PREFIX + permission.substring(PERMISSION_PREFIX.length()));
-        }
-        return setting.orElse(false);
+        return findPermissionSetting(permission).orElse(false);
+    }
+
+    @NotNull
+    private Optional<Boolean> findPermissionSetting(@NotNull String permission) {
+        return getPermissionSetting(permission).or(() -> permission.startsWith(PERMISSION_PREFIX)
+                ? getPermissionSetting(HUSKCHAT_PERMISSION_PREFIX + permission.substring(PERMISSION_PREFIX.length()))
+                : Optional.empty());
     }
 
     /**

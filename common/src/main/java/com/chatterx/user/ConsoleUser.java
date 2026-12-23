@@ -25,8 +25,8 @@ package com.chatterx.user;
 import net.kyori.adventure.audience.Audience;
 import com.chatterx.ChatterX;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
 import java.util.UUID;
 
 public class ConsoleUser extends OnlineUser {
@@ -36,6 +36,11 @@ public class ConsoleUser extends OnlineUser {
 
     private ConsoleUser(@NotNull ChatterX plugin) {
         super(CONSOLE_USERNAME, CONSOLE_UUID, plugin);
+    }
+
+    @Override
+    public boolean isPlayer() {
+        return false;
     }
 
     @Override
@@ -55,7 +60,7 @@ public class ConsoleUser extends OnlineUser {
     }
 
     @Override
-    public boolean hasPermission(@Nullable String node, boolean allowByDefault) {
+    public boolean hasPermission(@NotNull List<String> permissions, boolean allowByDefault) {
         return true;
     }
 

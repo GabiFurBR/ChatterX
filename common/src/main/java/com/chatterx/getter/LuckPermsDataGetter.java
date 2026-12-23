@@ -26,10 +26,15 @@ import net.luckperms.api.LuckPerms;
 import net.luckperms.api.LuckPermsProvider;
 import net.luckperms.api.model.group.Group;
 import net.luckperms.api.model.user.User;
+import net.luckperms.api.node.NodeType;
+import net.luckperms.api.node.types.PermissionNode;
 import com.chatterx.user.OnlineUser;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.HashSet;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -40,37 +45,13 @@ public class LuckPermsDataGetter extends DataGetter {
     private final LuckPerms api;
 
     public LuckPermsDataGetter() {
-        super();
-        this.api = LuckPermsProvider.get();
+        this(LuckPermsProvider.get());
     }
 
-    @Override
-    public String getPlayerFullName(@NotNull OnlineUser player) {
-        return getUser(player.getUuid())
-                .map(User::getCachedData).map(data -> {
-                    final StringBuilder fullName = new StringBuilder();
-
-                    final String prefix = data.getMetaData().getPrefix();
-                    if (prefix != null) {
-                        fullName.append(prefix);
-                    }
-
-                    fullName.append(player.getName());
-
-                    final String suffix = data.getMetaData().getSuffix();
-                    if (suffix != null) {
-                        fullName.append(suffix);
-                    }
-
-                    return fullName.toString();
-                })
-                .orElse(player.getName());
+    LuckPermsDataGetter(@NotNull LuckPerms api) {
+        this.api = api;
     }
 
-    @Override
-    public String getPlayerName(@NotNull OnlineUser player) {
-        return player.getName();
-    }
 
     @Override
     public Optional<String> getPlayerPrefix(@NotNull OnlineUser player) {
@@ -111,11 +92,28 @@ public class LuckPermsDataGetter extends DataGetter {
         });
     }
 
+    /**
+     * The text can be the value of a meta with this name, or the end of a permission that starts with it
+     */
     @Override
     public Optional<String> getTextFromNode(@NotNull OnlineUser player, @NotNull String nodePrefix) {
         return getUser(player.getUuid()).flatMap(user -> Optional.ofNullable(
                 user.getCachedData().getMetaData().getMetaValue(nodePrefix)
-        ));
+        ).or(() -> getTextFromPermission(user, nodePrefix + ".")));
+    }
+
+    @NotNull
+    private static Optional<String> getTextFromPermission(@NotNull User user, @NotNull String prefix) {
+        // The permissions of the player come first, then the ones of each group. For the same text, the first one counts
+        final Set<String> seen = new HashSet<>();
+        for (PermissionNode node : user.resolveInheritedNodes(NodeType.PERMISSION, user.getQueryOptions())) {
+            final String permission = node.getPermission();
+            if (permission.length() > prefix.length() && permission.regionMatches(true, 0, prefix, 0, prefix.length())
+                    && seen.add(permission.toLowerCase(Locale.ROOT)) && node.getValue()) {
+                return Optional.of(permission.substring(prefix.length()));
+            }
+        }
+        return Optional.empty();
     }
 
     private Optional<User> getUser(@NotNull UUID uuid) {

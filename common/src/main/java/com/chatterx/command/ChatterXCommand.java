@@ -22,33 +22,35 @@
 
 package com.chatterx.command;
 
-import de.themoep.minedown.adventure.MineDown;
+import net.kyori.adventure.text.Component;
 import com.chatterx.ChatterX;
+import com.chatterx.config.InvalidConfigException;
 import com.chatterx.user.OnlineUser;
+import com.chatterx.util.MineDownText;
 import com.chatterx.util.UpdateChecker;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.logging.Level;
 
 public class ChatterXCommand extends CommandBase {
 
-    private final static String[] COMMAND_TAB_ARGUMENTS = {"about", "reload", "update"};
+    private static final List<String> COMMAND_TAB_ARGUMENTS = List.of("about", "reload", "update");
 
     private static final String DOCS = "https://github.com/GabiFurBR/ChatterX/wiki";
     private static final String ISSUES = "https://github.com/GabiFurBR/ChatterX/issues";
 
     private final UpdateChecker updateChecker;
-    private final MineDown aboutMenu;
+    private final Component aboutMenu;
 
     public ChatterXCommand(@NotNull ChatterX plugin) {
-        super(List.of("chatterx"), "[about|reload|update]", plugin);
+        super("chatterx", List.of("chatterx"), "[about|reload|update]", plugin);
         this.updateChecker = plugin.getUpdateChecker();
         // ChatterX is a fork: the original author and every contributor stay credited here.
-        this.aboutMenu = new MineDown(String.join("\n",
-                "[ChatterX](#00fb9a bold) [v" + MineDown.escape(plugin.getVersion().toString()) + "](gray)",
-                "[" + MineDown.escape(plugin.getPluginDescription()) + "](gray)",
+        this.aboutMenu = MineDownText.parse(String.join("\n",
+                "[ChatterX](#00fb9a bold) [v" + MineDownText.escape(plugin.getVersion().toString()) + "](gray)",
+                "[" + MineDownText.escape(plugin.getPluginDescription()) + "](gray)",
                 "[Based on HuskChat by ](gray)[William278](#00fb9a show_text=&7Click to visit website open_url=https://william278.net)",
                 "[Contributors: ](gray)[TrueWinter, Ironboundred](white)",
                 "[Translators: ](gray)[xF3d3, MalzSmith, Ceddix, Pukejoy_1, XeroLe1er, Wirayuda5620](white)",
@@ -61,9 +63,14 @@ public class ChatterXCommand extends CommandBase {
     public void onExecute(@NotNull OnlineUser player, @NotNull String[] args) {
         if (args.length >= 1) {
             switch (args[0].toLowerCase(Locale.ROOT)) {
-                case "about", "info" -> player.sendMessage(aboutMenu.toComponent());
+                case "about", "info" -> player.sendMessage(aboutMenu);
                 case "update" -> updateChecker.check().thenAccept(result -> {
-                    if (result.isEmpty() || result.get().isUpToDate()) {
+                    if (result.isEmpty()) {
+                        player.sendMessage(MineDownText.parse("[ChatterX](#ff7e5e bold) &#ff7e5e&| Could not check for "
+                                + "updates. This is ChatterX v" + plugin.getVersion() + "."));
+                        return;
+                    }
+                    if (result.get().isUpToDate()) {
                         plugin.getLocales().sendMessage(player, "up_to_date", plugin.getVersion().toString());
                         return;
                     }
@@ -71,26 +78,30 @@ public class ChatterXCommand extends CommandBase {
                             result.get().latest().toString(), plugin.getVersion().toString());
                 });
                 case "reload" -> {
-                    plugin.loadConfig();
-                    player.sendMessage(new MineDown("[ChatterX](#00fb9a bold) &#00fb9a&| Reloaded config & message files."));
+                    try {
+                        plugin.reload();
+                        player.sendMessage(MineDownText.parse("[ChatterX](#00fb9a bold) &#00fb9a&| Reloaded config & message files."));
+                    } catch (InvalidConfigException e) {
+                        final String problem = "Nothing was reloaded. " + e.getMessage();
+                        player.sendMessage(MineDownText.parse("[ChatterX](#ff7e5e bold) &#ff7e5e&| "
+                                + MineDownText.escape(problem)));
+                        if (player.isPlayer()) {
+                            plugin.log(Level.WARNING, problem);
+                        }
+                    }
                 }
                 default -> plugin.getLocales().sendMessage(player, "error_invalid_syntax", getUsage());
             }
             return;
         }
 
-        player.sendMessage(aboutMenu.toComponent());
+        player.sendMessage(aboutMenu);
     }
 
     @Override
     @NotNull
     public List<String> onTabComplete(@NotNull OnlineUser player, @NotNull String[] args) {
-        if (args.length <= 1) {
-            return Arrays.stream(COMMAND_TAB_ARGUMENTS)
-                    .filter(i -> i.toLowerCase().startsWith((args.length == 1) ? args[0].toLowerCase() : ""))
-                    .sorted().toList();
-        }
-        return List.of();
+        return complete(args, COMMAND_TAB_ARGUMENTS.stream());
     }
 
 }

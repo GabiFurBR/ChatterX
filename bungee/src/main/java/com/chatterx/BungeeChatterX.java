@@ -29,6 +29,7 @@ import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.platform.bungeecord.BungeeAudiences;
 import net.md_5.bungee.api.ProxyServer;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
+import net.md_5.bungee.api.connection.Server;
 import net.md_5.bungee.api.plugin.Plugin;
 import com.chatterx.api.BungeeChatterXAPI;
 import com.chatterx.command.BungeeCommand;
@@ -45,81 +46,81 @@ import com.chatterx.getter.DataGetter;
 import com.chatterx.getter.DefaultDataGetter;
 import com.chatterx.getter.LuckPermsDataGetter;
 import com.chatterx.listener.BungeeListener;
-import com.chatterx.placeholders.DefaultReplacer;
+import com.chatterx.message.ChatQueue;
+import com.chatterx.placeholders.FormatFiller;
 import com.chatterx.placeholders.PAPIProxyBridgeReplacer;
-import com.chatterx.placeholders.PlaceholderReplacer;
 import com.chatterx.user.BungeeUser;
 import com.chatterx.user.OnlineUser;
 import com.chatterx.util.Version;
 import com.chatterx.user.UserCache;
+import com.chatterx.user.UserCacheStore;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.logging.Level;
 
 @Getter
 public final class BungeeChatterX extends Plugin implements ChatterX, BungeeEventProvider {
 
-    // bStats ID
-
-    private final List<ChatFilter> filtersAndReplacers = new ArrayList<>();
-    private final List<PlaceholderReplacer> placeholderReplacers = new ArrayList<>();
+    @Setter
+    private volatile List<ChatFilter> filtersAndReplacers = List.of();
+    private final FormatFiller formatFiller = new FormatFiller(this);
+    private final ChatQueue chatQueue = new ChatQueue(this);
+    private final UserCacheStore userCacheStore = new UserCacheStore(this);
 
     @Getter(AccessLevel.NONE)
     private BungeeAudiences audiences;
+    // Reloaded by a command while other threads handle the chat
     @Setter
-    private Settings settings;
+    private volatile Settings settings;
     @Setter
-    private Locales locales;
+    private volatile Locales locales;
     @Setter
-    private Channels channels;
+    private volatile Channels channels;
     @Setter
-    private Filters filterSettings;
+    private volatile Filters filterSettings;
     @Setter
-    private UserCache.Editor userCache;
+    private volatile UserCache.Editor userCache;
     @Setter
     @Getter(AccessLevel.NONE)
-    private DiscordHook discordHook;
+    private volatile DiscordHook discordHook;
     private DataGetter dataGetter;
+    @Getter(AccessLevel.NONE)
+    private BungeeListener listener;
 
     @Override
     public void onEnable() {
         // Setup audiences
         audiences = BungeeAudiences.create(this);
 
-        // Load config files
-        this.loadConfig();
+        // Load the configuration, messages and filters
+        if (!this.load()) {
+            return;
+        }
 
-        //load filters
-        this.loadFilters();
 
         // Load API
         BungeeChatterXAPI.register(this);
 
         // Setup player data getter
-        if (isPluginPresent("LuckPerms")) {
-            this.dataGetter = new LuckPermsDataGetter();
-        } else {
-            if (isPluginPresent("BungeePerms")) {
-                this.dataGetter = new BungeePermsDataGetter();
-            } else {
-                this.dataGetter = new DefaultDataGetter();
-            }
-        }
+        this.dataGetter = this.<DataGetter>connect("LuckPerms", () -> new LuckPermsDataGetter())
+                .or(() -> connect("BungeePerms", () -> new BungeePermsDataGetter()))
+                .orElseGet(DefaultDataGetter::new);
 
         // Setup placeholder parser
-        this.placeholderReplacers.add(new DefaultReplacer(this));
-        if (getSettings().getPlaceholder().isUsePapi() && isPluginPresent("PAPIProxyBridge")) {
-            this.placeholderReplacers.add(new PAPIProxyBridgeReplacer(this));
+        if (getSettings().getPlaceholder().isUsePapi()) {
+            connect("PAPIProxyBridge", () -> new PAPIProxyBridgeReplacer(this)).ifPresent(formatFiller::setOtherPlugins);
         }
 
         // Setup Discord
         this.loadDiscordHook();
 
         // Register events
-        getProxy().getPluginManager().registerListener(this, new BungeeListener(this));
+        this.listener = new BungeeListener(this);
+        getProxy().getPluginManager().registerListener(this, listener);
 
         // Register commands & channel shortcuts
         BungeeCommand.Type.registerAll(this);
@@ -133,6 +134,10 @@ public final class BungeeChatterX extends Plugin implements ChatterX, BungeeEven
         log(Level.INFO, "Enabled ChatterX version " + this.getVersion());
     }
 
+    @Override
+    public void onDisable() {
+        this.shutdown();
+    }
 
     @NotNull
     @Override
@@ -179,8 +184,16 @@ public final class BungeeChatterX extends Plugin implements ChatterX, BungeeEven
 
     @Override
     @NotNull
+    public CompletableFuture<Optional<String>> askOtherPlugins(@NotNull OnlineUser player, @NotNull String text) {
+        return CompletableFuture.completedFuture(listener.ask(((BungeeUser) player).getPlayer(), text));
+    }
+
+    @Override
+    @NotNull
     public Collection<OnlineUser> getOnlinePlayersOnServer(@NotNull OnlineUser user) {
-        return ((BungeeUser) user).getPlayer().getServer().getInfo().getPlayers().stream()
+        // The console and Discord users are in no server, and a player who is joining is not in one yet
+        final Server server = user instanceof BungeeUser player ? player.getPlayer().getServer() : null;
+        return server == null ? List.of() : server.getInfo().getPlayers().stream()
                 .map(player -> (OnlineUser) BungeeUser.adapt(player, this)).toList();
     }
 
@@ -209,27 +222,6 @@ public final class BungeeChatterX extends Plugin implements ChatterX, BungeeEven
         getLogger().log(level, message);
     }
 
-    @Override
-    public Optional<OnlineUser> findPlayer(@NotNull String username) {
-        if (username.isEmpty()) {
-            return Optional.empty();
-        }
-
-        final Optional<OnlineUser> optionalPlayer;
-        if (ProxyServer.getInstance().getPlayer(username) != null) {
-            final ProxiedPlayer player = ProxyServer.getInstance().getPlayer(username);
-            optionalPlayer = Optional.of(BungeeUser.adapt(player, this));
-        } else {
-            final List<ProxiedPlayer> matchedPlayers = ProxyServer.getInstance().matchPlayer(username)
-                    .stream().filter(val -> val.getName().startsWith(username)).sorted().toList();
-            if (!matchedPlayers.isEmpty()) {
-                optionalPlayer = Optional.of(BungeeUser.adapt(matchedPlayers.get(0), this));
-            } else {
-                optionalPlayer = Optional.empty();
-            }
-        }
-        return optionalPlayer;
-    }
 
     @NotNull
     @Override

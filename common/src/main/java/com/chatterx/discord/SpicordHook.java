@@ -22,43 +22,47 @@
 
 package com.chatterx.discord;
 
+import com.chatterx.ChatterX;
+import com.chatterx.config.Settings;
+import com.chatterx.message.ChatMessage;
 import dev.vankka.mcdiscordreserializer.discord.DiscordSerializer;
 import net.dv8tion.jda.api.EmbedBuilder;
-import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.entities.channel.middleman.GuildChannel;
 import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel;
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
+import net.dv8tion.jda.api.utils.MarkdownSanitizer;
 import net.dv8tion.jda.api.utils.messages.MessageCreateBuilder;
-import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.text.Component;
-import com.chatterx.ChatterX;
-import com.chatterx.channel.Channel;
-import com.chatterx.config.Settings;
-import com.chatterx.message.ChatMessage;
-import com.chatterx.user.OnlineUser;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 import org.spicord.Spicord;
 import org.spicord.api.addon.SimpleAddon;
 import org.spicord.bot.DiscordBot;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 
+/**
+ * Connects channels of the game to channels of Discord, both ways, through a bot of Spicord
+ */
 public class SpicordHook implements DiscordHook {
 
+    private final ChatterX plugin;
     private final Addon addon;
+    /**
+     * The problems that the console already has
+     */
+    private final Set<String> explained = ConcurrentHashMap.newKeySet();
 
     public SpicordHook(@NotNull ChatterX plugin) {
-        this.addon = new Addon(plugin);
-
-        // Register addon
+        this.plugin = plugin;
+        this.addon = new Addon();
         if (Spicord.getInstance().getAddonManager().registerAddon(addon)) {
             plugin.log(Level.INFO, "Registered ChatterX Spicord addon");
         } else {
@@ -67,167 +71,124 @@ public class SpicordHook implements DiscordHook {
     }
 
     @Override
-    public void postMessage(@NotNull ChatMessage message) {
-        if (message.getSender() instanceof SpicordOnlineUser) {
+    public void close() {
+        if (!Spicord.isLoaded()) {
             return;
         }
-        CompletableFuture.runAsync(() -> this.addon.sendMessage(message));
+        // Spicord does not tell the bots that an addon is gone
+        final DiscordBot bot = addon.bot;
+        if (bot != null) {
+            bot.unloadAddon(addon);
+        }
+        Spicord.getInstance().getAddonManager().unregisterAddon(addon);
     }
 
-    public static class SpicordOnlineUser extends OnlineUser {
-        private final Settings.DiscordSettings settings;
-        private final User discordUser;
-        private final Message context;
-
-        private SpicordOnlineUser(@NotNull ChatterX plugin, @NotNull User discordUser, @NotNull Message context) {
-            super("", UUID.nameUUIDFromBytes(discordUser.getId().getBytes()), plugin);
-            this.discordUser = discordUser;
-            this.context = context;
-            this.settings = plugin.getSettings().getDiscord();
+    @Override
+    public void postMessage(@NotNull ChatMessage message) {
+        if (message.getSender() instanceof DiscordUser) {
+            return;
         }
-
-        @NotNull
-        @Override
-        public String getName() {
-            return settings.getSpicord().getUsernameFormat()
-                    .replaceAll(
-                            "%discord_handle%",
-                            getDiscriminatorString()
-                                    .map(discriminator -> String.format("%s%s", discordUser.getName(), discriminator))
-                                    .orElse(discordUser.getName())
-                    );
-        }
-
-        private Optional<String> getDiscriminatorString() {
-            try {
-                return Optional.of(Integer.parseInt(discordUser.getDiscriminator()))
-                        .flatMap(d -> d > 0
-                                ? Optional.of(String.format("#%04d", d))
-                                : Optional.empty()
-                        );
-            } catch (NumberFormatException e) {
-                return Optional.empty();
-            }
-        }
-
-        @Override
-        public int getPing() {
-            return 0;
-        }
-
-        @NotNull
-        @Override
-        public String getServerName() {
-            return String.format("#%s", context.getChannel().getName());
-        }
-
-        @Override
-        public int getPlayersOnServer() {
-            return 0;
-        }
-
-        @Override
-        public boolean hasPermission(@Nullable String node, boolean allowByDefault) {
-            return true;
-        }
-
-        @Override
-        public void sendMessage(@NotNull Component component) {
-            try {
-                //todo in the future, it'd be nice to send this message ephemerally and delete the original message
-                // if someone better at me at JDA wants to do this, feel free to make a PR
-                context.reply(DiscordSerializer.INSTANCE.serialize(component)).queue();
-            } catch (Throwable e) {
-                plugin.log(Level.WARNING, "Unable to send contextual reply via Spicord to Discord user", e);
-            }
-        }
-
-        @NotNull
-        @Override
-        public Audience getAudience() {
-            throw new UnsupportedOperationException("Discord players cannot be used as an audience");
-        }
-
+        final String channel = message.getChannel().getId();
+        find(getSettings().getSpicord().getReceiveChannelMap(), channel)
+                .flatMap(id -> findDiscordChannel(id, channel))
+                .ifPresent(target -> send(message, target));
     }
 
-    private static class Addon extends SimpleAddon {
-
-        private final ChatterX plugin;
-        private final Settings.DiscordSettings settings;
-        private DiscordBot bot;
-
-        private Addon(@NotNull ChatterX plugin) {
-            super("ChatterX", "chatterx", "ChatterX contributors (fork of HuskChat by William278)", plugin.getVersion().toString());
-            this.plugin = plugin;
-            this.settings = plugin.getSettings().getDiscord();
+    @NotNull
+    private Optional<GuildMessageChannel> findDiscordChannel(@NotNull String id, @NotNull String channel) {
+        final DiscordBot bot = addon.bot;
+        if (bot == null || bot.getJda() == null) {
+            return explain("No active bots found to dispatch message! Have you added \"chatterx\" to the \"addons:\" "
+                    + "section of a bot in your Spicord config?");
         }
-
-        private void sendMessage(@NotNull ChatMessage message) {
-            final Optional<Long> discordChannelId = Optional.ofNullable(
-                    settings.getSpicord().getReceiveChannelMap().get(message.getChannel().getId())
-            ).flatMap(id -> {
-                try {
-                    return Optional.of(Long.parseLong(id.trim()));
-                } catch (NumberFormatException e) {
-                    plugin.log(Level.WARNING, "Invalid Discord channel ID found in Spicord channel send map");
-                    return Optional.empty();
-                }
-            });
-            if (discordChannelId.isEmpty()) {
-                return;
-            }
-            if (bot == null || bot.getJda() == null) {
-                plugin.log(Level.WARNING, "No active bots found to dispatch message! " +
-                        "Have you added \"chatterx\" to the \"addons:\" section of a bot in your Spicord config?");
-                return;
-            }
-
-            final JDA jda = bot.getJda();
-            final GuildChannel channel = jda.getGuildChannelById(discordChannelId.get());
-            if (!(channel instanceof GuildMessageChannel guildChannel)) {
-                plugin.log(Level.WARNING, "Unable to find Discord channel with ID " + discordChannelId.get());
-                return;
-            }
-
-            // Check if the bot has permission to send messages to the channel
-            if (!guildChannel.canTalk()) {
-                plugin.log(Level.WARNING, "Unable to send message to Discord channel with ID "
-                        + discordChannelId.get() + " (no permission)");
-                return;
-            }
-
-            // Send the message
-            this.dispatchMessage(message, guildChannel);
+        final String name = "the Discord channel \"" + id + "\" (of the channel \"" + channel + "\")";
+        final GuildChannel found;
+        try {
+            found = bot.getJda().getGuildChannelById(Long.parseLong(id.trim()));
+        } catch (NumberFormatException e) {
+            return explain("config.yml: " + name + " is not a channel ID, which has only numbers");
         }
+        if (!(found instanceof GuildMessageChannel target)) {
+            return explain("config.yml: " + name + " was not found by the bot");
+        }
+        return target.canTalk() ? Optional.of(target) : explain("The bot has no permission to talk in " + name);
+    }
 
-        private void dispatchMessage(@NotNull ChatMessage message, @NotNull GuildMessageChannel channel) {
-            final Format format = settings.getFormatStyle();
-            channel.sendMessage(new MessageCreateBuilder()
-                    // Disable mentions
-                    .setAllowedMentions(List.of())
+    private void send(@NotNull ChatMessage message, @NotNull GuildMessageChannel channel) {
+        final String name = message.getSender().getName();
+        final MessageCreateBuilder builder = new MessageCreateBuilder().setAllowedMentions(List.of());
+        if (getSettings().getFormatStyle() == Format.EMBEDDED) {
+            builder.setEmbeds(new EmbedBuilder()
+                    .setDescription(message.getMessage())
+                    .setColor(0x00fb9a)
+                    .setFooter(name + " • " + message.getSender().getServerName(),
+                            "https://minotar.net/avatar/" + message.getSender().getUuid() + "/64")
+                    .setTimestamp(OffsetDateTime.now())
+                    .build());
+        } else {
+            builder.setContent("### " + MarkdownSanitizer.escape(name) + "\n" + message.getMessage());
+        }
+        channel.sendMessage(builder.build()).queue(null, error -> explain("Discord refused a message of the channel \""
+                + message.getChannel().getId() + "\": " + error.getMessage()));
+    }
 
-                    // Embedded formatting
-                    .setEmbeds(format == Format.EMBEDDED ? List.of(new EmbedBuilder()
-                            .setDescription(message.getMessage())
-                            .setColor(0x00fb9a)
-                            .setFooter(
-                                    String.format("%s • %s",
-                                            message.getSender().getName(),
-                                            message.getSender().getServerName()
-                                    ),
-                                    String.format("https://minotar.net/avatar/%s/64",
-                                            message.getSender().getUuid()
-                                    )
-                            )
-                            .setTimestamp(OffsetDateTime.now())
-                            .build()) : List.of())
+    private void receive(@NotNull MessageReceivedEvent event) {
+        // Messages from bots include our own
+        if (!event.isFromGuild() || event.getAuthor().isBot() || event.isWebhookMessage()) {
+            return;
+        }
+        final Message message = event.getMessage();
+        find(getSettings().getSpicord().getSendChannelMap(), event.getChannel().getId())
+                .flatMap(plugin.getChannels()::getChannel)
+                .ifPresent(channel -> new DiscordUser(plugin, event.getAuthor().getId(), getHandle(event.getAuthor()),
+                        event.getChannel().getName(), channel, reply -> reply(message, reply))
+                        .say(message.getContentDisplay()));
+    }
 
-                    // Inline formatting
-                    .setContent(format == Format.INLINE ? String.format("### %s\n%s",
-                            message.getSender().getName(), message.getMessage()) : null)
+    private void reply(@NotNull Message message, @NotNull Component text) {
+        try {
+            message.reply(DiscordSerializer.INSTANCE.serialize(text)).queue(null, error -> explain(
+                    "Could not answer somebody in Discord: " + error.getMessage()));
+        } catch (RuntimeException e) {
+            explain("Could not answer somebody in Discord: " + e.getMessage());
+        }
+    }
 
-                    .build()
-            ).queue();
+    /**
+     * @return the name, with the number that old accounts still have, such as {@code ana#0042}
+     */
+    @NotNull
+    private static String getHandle(@NotNull User user) {
+        final String number = user.getDiscriminator();
+        return number.matches("0*") ? user.getName() : user.getName() + "#" + number;
+    }
+
+    @NotNull
+    private static Optional<String> find(@NotNull Map<String, String> channels, @NotNull String id) {
+        return channels.entrySet().stream().filter(entry -> entry.getKey().trim().equalsIgnoreCase(id))
+                .map(Map.Entry::getValue).findFirst();
+    }
+
+    @NotNull
+    private <T> Optional<T> explain(@NotNull String problem) {
+        if (explained.add(problem)) {
+            plugin.log(Level.WARNING, problem);
+        }
+        return Optional.empty();
+    }
+
+    @NotNull
+    private Settings.DiscordSettings getSettings() {
+        return plugin.getSettings().getDiscord();
+    }
+
+    private final class Addon extends SimpleAddon {
+
+        private volatile DiscordBot bot;
+
+        private Addon() {
+            super("ChatterX", "chatterx", "ChatterX contributors (fork of HuskChat by William278)",
+                    plugin.getVersion().toString());
         }
 
         @Override
@@ -238,25 +199,7 @@ public class SpicordHook implements DiscordHook {
 
         @Override
         public void onMessageReceived(@NotNull DiscordBot bot, @NotNull MessageReceivedEvent event) {
-            // Don't send messages from bots (or myself)
-            if (event.getAuthor().isBot()) {
-                return;
-            }
-
-            // Get the channel ID, send an in-game message.
-            final Optional<Channel> serverChannel = Optional.ofNullable(
-                    settings.getSpicord().getSendChannelMap().get(event.getGuildChannel().getId())
-            ).flatMap(plugin.getChannels()::getChannel);
-            if (serverChannel.isEmpty()) {
-                return;
-            }
-
-            new ChatMessage(
-                    serverChannel.get(),
-                    new SpicordOnlineUser(plugin, event.getAuthor(), event.getMessage()),
-                    event.getMessage().getContentRaw(),
-                    plugin
-            ).dispatch();
+            receive(event);
         }
 
         @Override
@@ -265,6 +208,5 @@ public class SpicordHook implements DiscordHook {
         }
 
     }
-
 
 }

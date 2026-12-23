@@ -29,6 +29,7 @@ import net.md_5.bungee.api.plugin.TabExecutor;
 import com.chatterx.BungeeChatterX;
 import com.chatterx.user.BungeeUser;
 import com.chatterx.user.ConsoleUser;
+import com.chatterx.user.OnlineUser;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Arrays;
@@ -54,34 +55,22 @@ public class BungeeCommand extends Command implements TabExecutor {
 
     @Override
     public boolean hasPermission(CommandSender sender) {
-        return !(sender instanceof ProxiedPlayer player)
-                || BungeeUser.adapt(player, plugin).hasPermission(command.getPermission(), !command.isOperatorOnly());
+        return command.canUse(getUser(sender));
     }
 
     @Override
     public void execute(CommandSender sender, String[] args) {
-        if (sender instanceof ProxiedPlayer player) {
-            final BungeeUser user = BungeeUser.adapt(player, plugin);
-            if (!user.hasPermission(command.getPermission(), !command.isOperatorOnly())) {
-                plugin.getLocales().sendMessage(user, "error_no_permission");
-                return;
-            }
-            command.onExecute(user, args);
-        } else {
-            command.onExecute(ConsoleUser.wrap(plugin), args);
-        }
+        command.execute(getUser(sender), args);
     }
 
     @Override
     public Iterable<String> onTabComplete(CommandSender sender, String[] args) {
-        if (!(sender instanceof ProxiedPlayer player)) {
-            return command.onTabComplete(plugin.getConsoleUser(), args);
-        }
-        final BungeeUser user = BungeeUser.adapt(player, plugin);
-        if (!user.hasPermission(command.getPermission(), !command.isOperatorOnly())) {
-            return List.of();
-        }
-        return command.onTabComplete(user, args);
+        return command.suggest(getUser(sender), args);
+    }
+
+    @NotNull
+    private OnlineUser getUser(@NotNull CommandSender sender) {
+        return sender instanceof ProxiedPlayer player ? BungeeUser.adapt(player, plugin) : ConsoleUser.wrap(plugin);
     }
 
     public enum Type {

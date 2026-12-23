@@ -32,9 +32,6 @@ import java.util.Optional;
  */
 public abstract class DataGetter {
 
-    public abstract String getPlayerFullName(@NotNull OnlineUser player);
-
-    public abstract String getPlayerName(@NotNull OnlineUser player);
 
     public abstract Optional<String> getPlayerPrefix(@NotNull OnlineUser player);
 

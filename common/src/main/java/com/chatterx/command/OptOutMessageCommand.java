@@ -24,41 +24,34 @@ package com.chatterx.command;
 
 import com.chatterx.ChatterX;
 import com.chatterx.user.OnlineUser;
+import com.chatterx.user.UserCache.Contact;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
-import java.util.UUID;
-import java.util.stream.Collectors;
 
 public class OptOutMessageCommand extends CommandBase {
 
     public OptOutMessageCommand(@NotNull ChatterX plugin) {
-        super(List.of("optoutmsg"), "", plugin);
+        super("optoutmsg", List.of("optoutmsg"), "", plugin);
     }
 
     @Override
     public void onExecute(@NotNull OnlineUser player, @NotNull String[] args) {
-        plugin.getUserCache().getLastMessengers(player.getUuid()).ifPresentOrElse(lastMessengers -> {
-            if (lastMessengers.size() <= 1) {
-                plugin.getLocales().sendMessage(player, "error_last_message_not_group");
-                return;
-            }
+        final List<Contact> conversation = plugin.getUserCache().getConversation(player.getUuid());
+        if (conversation.isEmpty()) {
+            plugin.getLocales().sendMessage(player, "error_no_messages_opt_out");
+            return;
+        }
+        if (conversation.size() == 1) {
+            plugin.getLocales().sendMessage(player, "error_last_message_not_group");
+            return;
+        }
 
-            for (UUID uuid : lastMessengers) {
-                plugin.getUserCache().getLastMessengers(uuid).ifPresent(last -> last.remove(player.getUuid()));
-            }
-
-            String playerList = lastMessengers.stream().flatMap(u -> plugin.getPlayer(u).stream())
-                    .map(OnlineUser::getName).collect(Collectors.joining(", "));
-            StringBuilder builder = new StringBuilder();
-            int lastComma = playerList.lastIndexOf(',');
-            builder.append(playerList, 0, lastComma);
-            builder.append(" ").append(plugin.getLocales().getRawLocale("list_conjunction"));
-            builder.append(playerList.substring(lastComma + 1));
-
-            plugin.getLocales().sendMessage(player, "removed_from_group_message", builder.toString());
-            lastMessengers.clear();
-        }, () -> plugin.getLocales().sendMessage(player, "error_no_messages_opt_out"));
+        plugin.getUserCache().leaveConversation(player.getUuid());
+        final List<String> names = conversation.stream().map(Contact::name).toList();
+        final int last = names.size() - 1;
+        plugin.getLocales().sendMessage(player, "removed_from_group_message", String.join(", ", names.subList(0, last))
+                + " " + plugin.getLocales().getRawLocale("list_conjunction") + " " + names.get(last));
     }
 
 }

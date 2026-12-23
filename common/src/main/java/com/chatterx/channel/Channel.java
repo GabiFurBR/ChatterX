@@ -23,10 +23,10 @@
 package com.chatterx.channel;
 
 import de.exlll.configlib.Configuration;
-import java.util.regex.Pattern;
 import lombok.*;
 import com.chatterx.config.Settings;
 import com.chatterx.user.OnlineUser;
+import com.chatterx.util.ServerPattern;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -45,9 +45,9 @@ public class Channel {
     private String id;
 
     @Builder.Default
-    private String format = "<%sender%> ";
-
-    private BroadcastScope broadcastScope;
+    private String format = "<%name%> ";
+    @Builder.Default
+    private BroadcastScope broadcastScope = BroadcastScope.GLOBAL;
 
     @Builder.Default
     private boolean logToConsole = true;
@@ -140,9 +140,7 @@ public class Channel {
     }
 
     public boolean isServerRestricted(@NotNull String server) {
-        return restrictedServers.stream().anyMatch(
-            restrictedServer -> Pattern.compile(restrictedServer, Pattern.CASE_INSENSITIVE)
-                .matcher(server).matches());
+        return restrictedServers.stream().anyMatch(pattern -> ServerPattern.matches(pattern, server));
     }
 
     public boolean canUserSend(@NotNull OnlineUser user) {

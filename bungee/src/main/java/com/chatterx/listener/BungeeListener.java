@@ -22,63 +22,94 @@
 
 package com.chatterx.listener;
 
+import net.md_5.bungee.api.ProxyServer;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.api.event.ChatEvent;
 import net.md_5.bungee.api.event.PlayerDisconnectEvent;
-import net.md_5.bungee.api.event.PostLoginEvent;
 import net.md_5.bungee.api.event.ServerSwitchEvent;
 import net.md_5.bungee.api.plugin.Listener;
 import net.md_5.bungee.event.EventHandler;
 import net.md_5.bungee.event.EventPriority;
 import com.chatterx.ChatterX;
-import com.chatterx.channel.Channel;
-import com.chatterx.message.ChatMessage;
 import com.chatterx.user.BungeeUser;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Optional;
 
 public class BungeeListener extends PlayerListener implements Listener {
 
+    // After every other plugin, as those that mute players can do it at any of the usual priorities
+    private static final byte LAST = EventPriority.HIGHEST + 1;
+
+    private final ThreadLocal<Question> question = new ThreadLocal<>();
+
     public BungeeListener(@NotNull ChatterX plugin) {
         super(plugin);
     }
 
-    @EventHandler(priority = EventPriority.HIGH)
+    @EventHandler(priority = LAST)
     public void onPlayerChat(ChatEvent e) {
-        if (e.isCommand() || e.isProxyCommand() || e.isCancelled()) {
+        if (e.isCommand() || e.isCancelled() || !(e.getSender() instanceof ProxiedPlayer player)) {
             return;
         }
 
-        // Verify they are in a channel
-        final BungeeUser player = BungeeUser.adapt((ProxiedPlayer) e.getSender(), plugin);
-        final Optional<Channel> channel = plugin.getUserCache().getPlayerChannel(player.getUuid())
-                .flatMap(channelId -> plugin.getChannels().getChannel(channelId));
-        if (channel.isEmpty()) {
-            plugin.getLocales().sendMessage(player, "error_no_channel");
+        final Question question = this.question.get();
+        if (question != null && question.event == e) {
+            question.answer = e.getMessage();
+            e.setCancelled(true);
             return;
         }
-
-        // Send the chat message, determine if the event should be canceled
-        if (new ChatMessage(channel.get(), player, e.getMessage(), plugin).dispatch()) {
+        if (handlePlayerChat(BungeeUser.adapt(player, plugin), e.getMessage())) {
             e.setCancelled(true);
         }
     }
 
+    /**
+     * Shows a text to the other plugins as something that the player says in the chat
+     *
+     * @return the text to say, or empty if another plugin stopped it
+     */
+    @NotNull
+    public Optional<String> ask(@NotNull ProxiedPlayer player, @NotNull String text) {
+        final Question before = question.get();
+        final Question asked = new Question(new ChatEvent(player, player.getServer(), text));
+        question.set(asked);
+        try {
+            ProxyServer.getInstance().getPluginManager().callEvent(asked.event);
+        } finally {
+            question.set(before);
+        }
+        return Optional.ofNullable(asked.answer);
+    }
+
+    // The first one is when the player joins: before it, there is no server to choose the channel or show in the message
     @EventHandler(priority = EventPriority.HIGH)
     public void onPlayerChangeServer(ServerSwitchEvent e) {
         final BungeeUser player = BungeeUser.adapt(e.getPlayer(), plugin);
-        this.handlePlayerSwitchServer(player, player.getServerName());
-    }
-
-    @EventHandler
-    public void onPlayerJoinNetwork(PostLoginEvent e) {
-        super.handlePlayerJoin(BungeeUser.adapt(e.getPlayer(), plugin));
+        if (e.getFrom() == null) {
+            super.handlePlayerJoin(player);
+        } else {
+            super.handlePlayerSwitchServer(player, player.getServerName());
+        }
     }
 
     @EventHandler
     public void onPlayerQuitNetwork(PlayerDisconnectEvent e) {
-        super.handlePlayerQuit(BungeeUser.adapt(e.getPlayer(), plugin));
+        // Whoever never got to a server did not join
+        if (e.getPlayer().getServer() != null) {
+            super.handlePlayerQuit(BungeeUser.adapt(e.getPlayer(), plugin));
+        }
+    }
+
+    private static final class Question {
+        private final ChatEvent event;
+        @Nullable
+        private String answer;
+
+        private Question(@NotNull ChatEvent event) {
+            this.event = event;
+        }
     }
 
 }

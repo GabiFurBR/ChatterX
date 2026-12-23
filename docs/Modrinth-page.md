@@ -7,15 +7,17 @@ ChatterX is a maintained fork of [HuskChat](https://github.com/WiIIiam278/HuskCh
 ## Features
 - **Channels:** global or per-server, with send and receive permissions, shortcut commands like `/sc`, and channels limited to some servers.
 - **Private messages:** `/msg`, `/reply`, group messages and social spy for staff.
-- **Filters:** spam, repeated messages, caps, advertising, emoji replacement and an optional profanity filter.
-- **Formatting:** RGB colors and gradients, LuckPerms prefixes and PlaceholderAPI.
+- **Filters:** spam, repeated messages, caps, links and invites, your own patterns, and an optional profanity filter. Accents and every alphabet are welcome.
+- **Formatting:** RGB colors and gradients, emojis, LuckPerms prefixes and PlaceholderAPI.
+- **Works with your punishment plugin:** muted players cannot talk in any channel, not even with shortcut commands.
+- **12 languages**, and you can change every message.
 - **Join and quit messages**, broadcasts and a Discord bridge (webhooks or Spicord).
 
 ## Coming from HuskChat?
 Remove HuskChat and add ChatterX. On the first start, ChatterX imports your config, channels, filters, messages and each player's channel. Your `huskchat.*` permissions keep working.
 
 ## Works on
-Tested with real players on Paper 1.21.11 and 26.2, Purpur, Spigot, Folia, Velocity 4.1, BungeeCord and Waterfall. Needs Java 17 or newer.
+Tested on Paper 1.21.11 and 26.2, Purpur 1.21.3, 1.21.8, 1.21.11 and 26.3, Spigot, Folia, Velocity 4.1, BungeeCord and Waterfall. Made for Minecraft 1.17.1 or newer, Velocity 3.3.0 or newer, and Java 17 or newer.
 
 ## Links
 - [Documentation](https://github.com/GabiFurBR/ChatterX/wiki)

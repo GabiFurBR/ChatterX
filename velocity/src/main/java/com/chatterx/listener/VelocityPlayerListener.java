@@ -24,7 +24,7 @@ package com.chatterx.listener;
 
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.connection.DisconnectEvent;
-import com.velocitypowered.api.event.player.ServerConnectedEvent;
+import com.velocitypowered.api.event.player.ServerPostConnectEvent;
 import com.chatterx.ChatterX;
 import com.chatterx.user.VelocityUser;
 import org.jetbrains.annotations.NotNull;
@@ -35,14 +35,16 @@ public class VelocityPlayerListener extends PlayerListener {
         super(plugin);
     }
 
+    // The first one is when the player joins: before it, there is no server to choose the channel or show in the message
     @Subscribe
-    public void onPlayerChangeServer(ServerConnectedEvent e) {
-        if (e.getPreviousServer().isEmpty()) {
-            handlePlayerJoin(VelocityUser.adapt(e.getPlayer(), plugin));
-        }
-        final String server = e.getServer().getServerInfo().getName();
+    @SuppressWarnings("UnstableApiUsage")
+    public void onPlayerChangeServer(ServerPostConnectEvent e) {
         final VelocityUser player = VelocityUser.adapt(e.getPlayer(), plugin);
-        handlePlayerSwitchServer(player, server);
+        if (e.getPreviousServer() == null) {
+            handlePlayerJoin(player);
+        } else {
+            handlePlayerSwitchServer(player, player.getServerName());
+        }
     }
 
     @Subscribe

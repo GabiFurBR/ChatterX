@@ -27,8 +27,16 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.concurrent.CompletableFuture;
 
+/**
+ * Asks another plugin for the value of its placeholders
+ */
 public interface PlaceholderReplacer {
 
-    CompletableFuture<String> formatPlaceholders(@NotNull String message, @NotNull OnlineUser player);
+    /**
+     * @param placeholder such as {@code %vault_prefix%}
+     * @param player      who the placeholder is about. It may not be a player, see {@link OnlineUser#isPlayer()}
+     * @return the value, or the same placeholder when the other plugin does not know it
+     */
+    CompletableFuture<String> formatPlaceholders(@NotNull String placeholder, @NotNull OnlineUser player);
 
 }

@@ -26,63 +26,50 @@ import com.chatterx.ChatterX;
 import com.chatterx.message.PrivateMessage;
 import com.chatterx.user.ConsoleUser;
 import com.chatterx.user.OnlineUser;
+import com.chatterx.user.UserCache.Contact;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
-import java.util.*;
+import java.util.List;
+import java.util.Optional;
 
 public class ReplyCommand extends CommandBase {
 
     public ReplyCommand(@NotNull ChatterX plugin) {
-        super(plugin.getSettings().getMessageCommand().getReplyAliases(), "<message>", plugin);
+        super("msg.reply", plugin.getSettings().getMessageCommand().getReplyAliases(), "<message>", plugin);
     }
 
     @Override
     public void onExecute(@NotNull OnlineUser player, @NotNull String[] args) {
-        if (args.length >= 1) {
-            final Optional<Set<UUID>> lastMessengers = plugin.getUserCache().getLastMessengers(player.getUuid());
-            if (lastMessengers.isEmpty()) {
-                plugin.getLocales().sendMessage(player, "error_reply_no_messages");
-                return;
-            }
-
-            final ArrayList<String> lastPlayers = new ArrayList<>();
-            for (UUID lastMessenger : lastMessengers.get()) {
-                if (ConsoleUser.isConsolePlayer(lastMessenger)) {
-                    lastPlayers.add(ConsoleUser.wrap(plugin).getName());
-                } else {
-                    plugin.getPlayer(lastMessenger).ifPresent(online -> lastPlayers.add(online.getName()));
-                }
-            }
-
-            if (lastPlayers.isEmpty()) {
-                if (lastMessengers.get().size() > 1) {
-                    plugin.getLocales().sendMessage(player, "error_reply_none_online");
-                } else {
-                    plugin.getLocales().sendMessage(player, "error_reply_not_online");
-                }
-                return;
-            }
-
-            final StringJoiner message = new StringJoiner(" ");
-            for (String arg : args) {
-                message.add(arg);
-            }
-
-            final String messageToSend = message.toString();
-            new PrivateMessage(player, lastPlayers, messageToSend, plugin).dispatch();
-        } else {
+        if (args.length == 0) {
             plugin.getLocales().sendMessage(player, "error_invalid_syntax", getUsage());
+            return;
         }
+
+        final List<Contact> conversation = plugin.getUserCache().getConversation(player.getUuid());
+        if (conversation.isEmpty()) {
+            plugin.getLocales().sendMessage(player, "error_reply_no_messages");
+            return;
+        }
+
+        final List<OnlineUser> people = conversation.stream().flatMap(contact -> find(player, contact).stream()).toList();
+        if (people.isEmpty()) {
+            plugin.getLocales().sendMessage(player, conversation.size() > 1
+                    ? "error_reply_none_online" : "error_reply_not_online");
+            return;
+        }
+
+        PrivateMessage.reply(player, people, String.join(" ", args), plugin).dispatch();
     }
 
-    @Override
-    @Nullable
-    public String getPermission(@NotNull String... args) {
-        return String.join(".",
-                "chatterx", "command", "msg", "reply",
-                String.join(".", args)
-        );
+    /**
+     * Someone who hid after the conversation is not found. Someone who was already hidden can be answered.
+     */
+    @NotNull
+    private Optional<OnlineUser> find(@NotNull OnlineUser player, @NotNull Contact contact) {
+        if (ConsoleUser.isConsolePlayer(contact.uuid())) {
+            return Optional.of(ConsoleUser.wrap(plugin));
+        }
+        return plugin.getPlayer(contact.uuid()).filter(online -> contact.hidden() || player.canSee(online));
     }
 
 }

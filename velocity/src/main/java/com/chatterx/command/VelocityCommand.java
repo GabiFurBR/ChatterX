@@ -26,6 +26,7 @@ import com.velocitypowered.api.command.SimpleCommand;
 import com.velocitypowered.api.proxy.Player;
 import com.chatterx.VelocityChatterX;
 import com.chatterx.user.ConsoleUser;
+import com.chatterx.user.OnlineUser;
 import com.chatterx.user.VelocityUser;
 import org.jetbrains.annotations.NotNull;
 
@@ -53,31 +54,22 @@ public class VelocityCommand implements SimpleCommand {
 
     @Override
     public void execute(@NotNull Invocation invocation) {
-        if (invocation.source() instanceof Player player) {
-            command.onExecute(VelocityUser.adapt(player, plugin), invocation.arguments());
-        } else {
-            command.onExecute(ConsoleUser.wrap(plugin), invocation.arguments());
-        }
+        command.execute(getUser(invocation), invocation.arguments());
     }
 
     @Override
     public List<String> suggest(@NotNull Invocation invocation) {
-        if (!(invocation.source() instanceof Player player)) {
-            return command.onTabComplete(plugin.getConsoleUser(), invocation.arguments());
-        }
-        final VelocityUser user = VelocityUser.adapt(player, plugin);
-        if (!user.hasPermission(command.getPermission(), !command.isOperatorOnly())) {
-            return List.of();
-        }
-        return command.onTabComplete(user, invocation.arguments());
+        return command.suggest(getUser(invocation), invocation.arguments());
     }
 
     @Override
     public boolean hasPermission(@NotNull Invocation invocation) {
-        if (invocation.source() instanceof Player player) {
-            return VelocityUser.adapt(player, plugin).hasPermission(command.getPermission(), !command.isOperatorOnly());
-        }
-        return true;
+        return command.canUse(getUser(invocation));
+    }
+
+    @NotNull
+    private OnlineUser getUser(@NotNull Invocation invocation) {
+        return invocation.source() instanceof Player player ? VelocityUser.adapt(player, plugin) : ConsoleUser.wrap(plugin);
     }
 
     public enum Type {

@@ -29,9 +29,8 @@ import lombok.NoArgsConstructor;
 import com.chatterx.user.OnlineUser;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.HashMap;
-import java.util.LinkedList;
-import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 
 /**
  * A {@link ChatFilter} that filters against users sending the same message too many times
@@ -39,13 +38,25 @@ import java.util.UUID;
 public class RepeatFilter extends ChatFilter {
 
     /**
-     * Map of user {@link UUID}s to a queue recording the previous messages the user has sent
+     * Answers this short, such as "gg", "sim" or "kkkkkk", are normal more than once in a conversation
      */
-    private final HashMap<UUID, LinkedList<String>> userMessageQueues;
+    private static final int SHORT_LENGTH = 5;
+    private static final int SHORT_REPETITIONS = 3;
+    private final RecentMessages recentMessages;
 
     public RepeatFilter(@NotNull FilterSettings settings) {
+        this(settings, () -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime()));
+    }
+
+    RepeatFilter(@NotNull FilterSettings settings, @NotNull LongSupplier millis) {
         super(settings);
-        this.userMessageQueues = new HashMap<>();
+        final RepeatFilterSettings repeat = (RepeatFilterSettings) settings;
+        this.recentMessages = new RecentMessages(
+                repeat.getPreviousMessagesToCheck(),
+                repeat.getPeriodSeconds() > 0
+                        ? TimeUnit.SECONDS.toMillis(repeat.getPeriodSeconds()) : TimeUnit.DAYS.toMillis(1),
+                millis
+        );
     }
 
     @NotNull
@@ -55,22 +66,14 @@ public class RepeatFilter extends ChatFilter {
 
     @Override
     public boolean isAllowed(@NotNull OnlineUser player, @NotNull String message) {
-        if (!userMessageQueues.containsKey(player.getUuid())) {
-            userMessageQueues.put(player.getUuid(), new LinkedList<>());
-        }
-        if (!userMessageQueues.get(player.getUuid()).isEmpty()) {
-            for (String previousMessage : userMessageQueues.get(player.getUuid())) {
-                if (message.equalsIgnoreCase(previousMessage)) {
-                    return false;
-                }
-            }
-            if (userMessageQueues.get(player.getUuid()).size() + 1 >
-                    ((RepeatFilterSettings) settings).getPreviousMessagesToCheck()) {
-                userMessageQueues.get(player.getUuid()).removeLast();
-            }
-        }
-        userMessageQueues.get(player.getUuid()).addFirst(message);
-        return true;
+        final long repetitions = recentMessages.of(player.getUuid()).stream().filter(message::equalsIgnoreCase).count();
+        final boolean isShort = Laughter.shorten(message).length() <= SHORT_LENGTH;
+        return repetitions < (isShort ? SHORT_REPETITIONS : 1);
+    }
+
+    @Override
+    public void onAccepted(@NotNull OnlineUser player, @NotNull String message) {
+        recentMessages.add(player.getUuid(), message);
     }
 
     @Override
@@ -82,7 +85,16 @@ public class RepeatFilter extends ChatFilter {
     @Override
     @NotNull
     public String getIgnorePermission() {
-        return "chatterx.ignore_filters.spam";
+        return "chatterx.ignore_filters.repeat";
+    }
+
+    /**
+     * Until 1.0.0, this filter was skipped with the permission of the spam filter
+     */
+    @Override
+    public boolean isIgnoredBy(@NotNull OnlineUser sender) {
+        return sender.hasPermission(getIgnorePermission(),
+                sender.hasPermission("chatterx.ignore_filters.spam", false));
     }
 
 
@@ -91,6 +103,10 @@ public class RepeatFilter extends ChatFilter {
     @NoArgsConstructor(access = AccessLevel.PRIVATE)
     public static class RepeatFilterSettings extends FilterSettings {
         public int previousMessagesToCheck = 5;
+        /**
+         * After this time, a message can be sent again. 0 is no time limit
+         */
+        public int periodSeconds = 30;
     }
     
 }

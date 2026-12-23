@@ -22,11 +22,13 @@
 
 package com.chatterx.getter;
 
+import net.alpenblock.bungeeperms.BPPermission;
 import net.alpenblock.bungeeperms.BungeePerms;
 import net.alpenblock.bungeeperms.PermissionsManager;
 import net.alpenblock.bungeeperms.User;
 import com.chatterx.user.OnlineUser;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Optional;
 
@@ -42,18 +44,6 @@ public class BungeePermsDataGetter extends DataGetter {
         permissionsManager = BungeePerms.getInstance().getPermissionsManager();
     }
 
-    @Override
-    public String getPlayerFullName(@NotNull OnlineUser player) {
-        final Optional<String> prefix = getPlayerPrefix(player);
-        final Optional<String> suffix = getPlayerSuffix(player);
-        return (prefix.isPresent() ? prefix : "") + player.getName()
-                + (suffix.isPresent() ? suffix : "");
-    }
-
-    @Override
-    public String getPlayerName(@NotNull OnlineUser player) {
-        return player.getName();
-    }
 
     @Override
     public Optional<String> getPlayerPrefix(@NotNull OnlineUser player) {
@@ -93,10 +83,20 @@ public class BungeePermsDataGetter extends DataGetter {
 
     @Override
     public Optional<String> getTextFromNode(@NotNull OnlineUser player, @NotNull String nodePrefix) {
-        final String prefix = nodePrefix.endsWith(".") ? nodePrefix : nodePrefix + ".";
-        return getUser(player).getPerms().stream().filter(node -> node.startsWith(prefix)).findFirst()
-                .map(node -> node.length() > prefix.length() ? node.substring(prefix.length()) : "");
+        final User user = getUser(player);
+        if (user == null) {
+            return Optional.empty();
+        }
+        final String prefix = nodePrefix + ".";
+        // The permissions of the groups come first, then the ones of the player: the last one counts
+        return user.getEffectivePerms(null, null).stream().map(BPPermission::getPermission)
+                .filter(permission -> permission.length() > prefix.length()
+                        && permission.regionMatches(true, 0, prefix, 0, prefix.length()))
+                .reduce((first, last) -> last)
+                .map(permission -> permission.substring(prefix.length()));
     }
+
+    @Nullable
 
     private User getUser(OnlineUser player) {
         return permissionsManager.getUser(player.getUuid());

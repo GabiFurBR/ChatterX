@@ -23,8 +23,10 @@
 package com.chatterx;
 
 import com.google.inject.Inject;
+import com.velocitypowered.api.event.PostOrder;
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.proxy.ProxyInitializeEvent;
+import com.velocitypowered.api.event.proxy.ProxyShutdownEvent;
 import com.velocitypowered.api.plugin.Plugin;
 import com.velocitypowered.api.plugin.PluginContainer;
 import com.velocitypowered.api.plugin.annotation.DataDirectory;
@@ -34,6 +36,7 @@ import lombok.Getter;
 import lombok.Setter;
 import net.kyori.adventure.audience.Audience;
 import com.chatterx.api.VelocityChatterXAPI;
+import com.chatterx.channel.Channel;
 import com.chatterx.command.ShortcutCommand;
 import com.chatterx.command.VelocityCommand;
 import com.chatterx.config.Channels;
@@ -46,15 +49,17 @@ import com.chatterx.filter.ChatFilter;
 import com.chatterx.getter.DataGetter;
 import com.chatterx.getter.DefaultDataGetter;
 import com.chatterx.getter.LuckPermsDataGetter;
-import com.chatterx.listener.VelocityEventChatListener;
+import com.chatterx.listener.VelocityChatListener;
 import com.chatterx.listener.VelocityPacketChatListener;
 import com.chatterx.listener.VelocityPlayerListener;
-import com.chatterx.placeholders.DefaultReplacer;
+import com.chatterx.message.ChatQueue;
+import com.chatterx.message.PlayerTurns;
+import com.chatterx.placeholders.FormatFiller;
 import com.chatterx.placeholders.PAPIProxyBridgeReplacer;
-import com.chatterx.placeholders.PlaceholderReplacer;
 import com.chatterx.user.OnlineUser;
 import com.chatterx.util.Version;
 import com.chatterx.user.UserCache;
+import com.chatterx.user.UserCacheStore;
 import com.chatterx.user.VelocityUser;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -63,6 +68,7 @@ import org.slf4j.Logger;
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.logging.Level;
 
 @Plugin(id = "chatterx")
@@ -75,22 +81,28 @@ public class VelocityChatterX implements ChatterX, VelocityEventProvider {
     private final Logger logger;
     private final Path configDirectory;
     private final ProxyServer server;
-    private final List<ChatFilter> filtersAndReplacers = new ArrayList<>();
-    private final List<PlaceholderReplacer> placeholderReplacers = new ArrayList<>();
+    @Setter
+    private volatile List<ChatFilter> filtersAndReplacers = List.of();
+    private final FormatFiller formatFiller = new FormatFiller(this);
+    private final ChatQueue chatQueue = new ChatQueue(this);
+    private final UserCacheStore userCacheStore = new UserCacheStore(this);
+    private final PlayerTurns playerTurns = new PlayerTurns();
+    private final VelocityChatListener chatListener = new VelocityChatListener(this);
 
+    // Reloaded by a command while other threads handle the chat
     @Setter
-    private Settings settings;
+    private volatile Settings settings;
     @Setter
-    private Locales locales;
+    private volatile Locales locales;
     @Setter
-    private Channels channels;
+    private volatile Channels channels;
     @Setter
-    private Filters filterSettings;
+    private volatile Filters filterSettings;
     @Setter
-    private UserCache.Editor userCache;
+    private volatile UserCache.Editor userCache;
     @Setter
     @Getter(AccessLevel.NONE)
-    private DiscordHook discordHook;
+    private volatile DiscordHook discordHook;
     private DataGetter dataGetter;
 
     @Inject
@@ -103,40 +115,43 @@ public class VelocityChatterX implements ChatterX, VelocityEventProvider {
         this.container = pluginContainer;
     }
 
+    /**
+     * Runs before the other plugins start, as {@link VelocityChatListener#register()} needs
+     */
+    @Subscribe(order = PostOrder.FIRST)
+    public void onProxyStarting(@NotNull ProxyInitializeEvent event) {
+        chatListener.register();
+    }
+
     @Subscribe
     public void onProxyInitialization(@NotNull ProxyInitializeEvent event) {
-        // Load config and locale files
-        this.loadConfig();
-        
-        //load filters
-        this.loadFilters();
+        // Load the configuration, messages and filters
+        if (!this.load()) {
+            return;
+        }
 
         // Load discord hook
         this.loadDiscordHook();
 
         // Setup player data getter
-        if (isPluginPresent("luckperms")) {
-            this.dataGetter = new LuckPermsDataGetter();
-        } else {
-            this.dataGetter = new DefaultDataGetter();
-        }
+        this.dataGetter = this.<DataGetter>connect("LuckPerms", () -> new LuckPermsDataGetter())
+                .orElseGet(DefaultDataGetter::new);
 
         // Setup PlaceholderParser
-        this.placeholderReplacers.add(new DefaultReplacer(this));
-        if (getSettings().getPlaceholder().isUsePapi() && isPluginPresent("papiproxybridge")) {
-            this.placeholderReplacers.add(new PAPIProxyBridgeReplacer(this));
+        if (getSettings().getPlaceholder().isUsePapi()) {
+            connect("PAPIProxyBridge", () -> new PAPIProxyBridgeReplacer(this)).ifPresent(formatFiller::setOtherPlugins);
         }
 
         // Register events
-        getProxyServer().getEventManager().register(this, new VelocityPlayerListener(this));
-        if (getSettings().isUsePacketListening()) {
-            if (!new VelocityPacketChatListener(this).register()) {
-                log(Level.WARNING, "This Velocity version changed the internals used to read chat packets. "
-                        + "Using the chat event instead: cancelling messages from 1.19.1+ clients may disconnect them.");
-                getProxyServer().getEventManager().register(this, new VelocityEventChatListener(this));
+        final VelocityPlayerListener players = new VelocityPlayerListener(this);
+        getProxyServer().getEventManager().register(this, players);
+        final boolean readPackets = getSettings().isUsePacketListening();
+        if (!readPackets || !new VelocityPacketChatListener(this, players).register()) {
+            if (readPackets) {
+                log(Level.WARNING, "ChatterX cannot read the chat packets of this Velocity version, so players on "
+                        + "Minecraft 1.19.1 or newer may be disconnected when they talk. Please update Velocity and ChatterX.");
             }
-        } else {
-            getProxyServer().getEventManager().register(this, new VelocityEventChatListener(this));
+            chatListener.handleChat(players);
         }
 
         // Register commands & channel shortcuts
@@ -154,6 +169,11 @@ public class VelocityChatterX implements ChatterX, VelocityEventProvider {
         this.checkForUpdates();
         this.warnIfHuskChatInstalled();
         log(Level.INFO, "Enabled ChatterX version " + getVersion());
+    }
+
+    @Subscribe
+    public void onProxyShutdown(@NotNull ProxyShutdownEvent event) {
+        this.shutdown();
     }
 
     @Override
@@ -196,32 +216,23 @@ public class VelocityChatterX implements ChatterX, VelocityEventProvider {
     @Override
     @NotNull
     public Collection<OnlineUser> getOnlinePlayersOnServer(@NotNull OnlineUser user) {
-        return ((VelocityUser) user).getPlayer().getCurrentServer()
+        // The console and Discord users are in no server
+        return user instanceof VelocityUser sender ? sender.getPlayer().getCurrentServer()
                 .map(conn -> conn.getServer().getPlayersConnected().stream()
                         .map(player -> (OnlineUser) VelocityUser.adapt(player, this)).toList())
-                .orElseGet(Collections::emptyList);
+                .orElseGet(List::of) : List.of();
     }
 
     @Override
-    public Optional<OnlineUser> findPlayer(@NotNull String username) {
-        if (username.isEmpty()) {
-            return Optional.empty();
-        }
+    @NotNull
+    public CompletableFuture<Optional<String>> askOtherPlugins(@NotNull OnlineUser player, @NotNull String text) {
+        return chatListener.ask(((VelocityUser) player).getPlayer(), text);
+    }
 
-        final Optional<OnlineUser> optionalPlayer;
-        if (getProxyServer().getPlayer(username).isPresent()) {
-            final com.velocitypowered.api.proxy.Player player = getProxyServer().getPlayer(username).get();
-            optionalPlayer = Optional.of(VelocityUser.adapt(player, this));
-        } else {
-            final List<com.velocitypowered.api.proxy.Player> matchedPlayers = getProxyServer().matchPlayer(username)
-                    .stream().filter(val -> val.getUsername().startsWith(username)).sorted().toList();
-            if (!matchedPlayers.isEmpty()) {
-                optionalPlayer = Optional.of(VelocityUser.adapt(matchedPlayers.get(0), this));
-            } else {
-                optionalPlayer = Optional.empty();
-            }
-        }
-        return optionalPlayer;
+    @Override
+    @NotNull
+    public CompletableFuture<Void> chatInChannel(@NotNull OnlineUser sender, @NotNull Channel channel, @NotNull String text) {
+        return playerTurns.run(sender.getUuid(), () -> ChatterX.super.chatInChannel(sender, channel, text));
     }
 
     @Nullable

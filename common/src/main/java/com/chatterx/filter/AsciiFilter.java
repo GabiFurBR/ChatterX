@@ -25,6 +25,8 @@ package com.chatterx.filter;
 import com.chatterx.user.OnlineUser;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.function.BiConsumer;
+import java.util.logging.Level;
 import java.util.regex.Pattern;
 
 /**
@@ -41,14 +43,26 @@ public class AsciiFilter extends ChatFilter {
         super(settings);
     }
 
+    /**
+     * Off by default: most languages need letters that this filter stops
+     */
     @NotNull
     public static FilterSettings getDefaultSettings() {
-        return new FilterSettings();
+        final FilterSettings settings = new FilterSettings();
+        settings.enabled = false;
+        return settings;
     }
 
     @Override
     public boolean isAllowed(@NotNull OnlineUser player, @NotNull String message) {
         return asciiPattern.matcher(message).matches();
+    }
+
+    @Override
+    void report(@NotNull BiConsumer<Level, String> console) {
+        // It was on by default until 1.0.0, so many owners never chose it
+        console.accept(Level.INFO, "The ASCII filter stops every message with accents, emojis or an alphabet other "
+                + "than the English one. To allow them, turn ASCII off in filters.yml.");
     }
 
     @Override

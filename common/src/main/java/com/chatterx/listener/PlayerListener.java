@@ -25,10 +25,12 @@ package com.chatterx.listener;
 import lombok.AllArgsConstructor;
 import com.chatterx.ChatterX;
 import com.chatterx.channel.Channel;
+import com.chatterx.config.Channels;
+import com.chatterx.message.ChatMessage;
+import com.chatterx.message.ConnectionMessage;
 import com.chatterx.user.OnlineUser;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.Map;
 import java.util.Optional;
 
 @AllArgsConstructor
@@ -36,49 +38,53 @@ public abstract class PlayerListener {
 
     protected final ChatterX plugin;
 
-    // Handle server switches
-    public final void handlePlayerSwitchServer(@NotNull OnlineUser player, @NotNull String newServer) {
-        // Switch to the default channel for the server if there is one
-        final Optional<String> defaultChannel = plugin.getChannels().getServerDefaultChannel(newServer);
-        if (defaultChannel.isPresent()) {
-            plugin.editUserCache(c -> c.switchPlayerChannel(player, defaultChannel.get(), plugin));
-            return;
+    /**
+     * Handle what a player says in the chat of the platform
+     *
+     * @return whether the platform must stop the message
+     */
+    public final boolean handlePlayerChat(@NotNull OnlineUser player, @NotNull String text) {
+        final Channels channels = plugin.getChannels();
+        final Optional<Channel> channel = channels.getChannel(plugin.getUserCache().getPlayerChannel(player.getUuid())
+                .or(() -> channels.getServerDefaultChannel(player.getServerName()))
+                .orElseGet(channels::getDefaultChannel));
+        if (channel.isEmpty()) {
+            // The channel is gone. What was meant for a few people is not said to everyone in the default channel
+            plugin.getLocales().sendMessage(player, "error_no_channel");
+            handlePlayerSwitchServer(player, player.getServerName());
+            return true;
         }
-
-        // Switch channels to the default one if they don't have one
-        final Optional<String> currentChannel = plugin.getUserCache().getPlayerChannel(player.getUuid());
-        if (currentChannel.isEmpty()) {
-            plugin.editUserCache(c -> c.switchPlayerChannel(player, plugin.getChannels().getDefaultChannel(), plugin));
-            return;
-        }
-
-        // Switch the player's channel away if their current channel is now restricted
-        plugin.getChannels().getChannels().stream()
-                .filter(channel -> channel.getId().equalsIgnoreCase(currentChannel.get()))
-                .findFirst().filter(channel -> channel.isServerRestricted(newServer))
-                .ifPresent(restricted -> plugin.editUserCache(c -> c
-                        .switchPlayerChannel(player, plugin.getChannels().getDefaultChannel(), plugin)));
+        return new ChatMessage(channel.get(), player, text, plugin).dispatch();
     }
 
-    // Handle player joins
+    /**
+     * Handle server switches: the player may have to talk in another channel there
+     */
+    public final void handlePlayerSwitchServer(@NotNull OnlineUser player, @NotNull String newServer) {
+        final Channels channels = plugin.getChannels();
+        final Optional<Channel> current = plugin.getUserCache().getPlayerChannel(player.getUuid())
+                .flatMap(channels::getChannel);
+        channels.getChannel(channels.getServerDefaultChannel(newServer)
+                        .or(() -> current.filter(channel -> !channel.isServerRestricted(newServer)).map(Channel::getId))
+                        .orElseGet(channels::getDefaultChannel))
+                .filter(channel -> current.isEmpty() || !channel.equals(current.get()))
+                .ifPresent(channel -> plugin.editUserCache(cache -> cache
+                        .switchPlayerChannel(player, channel.getId(), plugin)));
+    }
+
+    /**
+     * Handle player joins. The player must already be in a server.
+     */
     public final void handlePlayerJoin(@NotNull OnlineUser player) {
         handlePlayerSwitchServer(player, player.getServerName());
-        if (plugin.getSettings().getJoinAndQuitMessages().getBroadcastScope() == Channel.BroadcastScope.PASSTHROUGH) {
-            return;
-        }
-        if (plugin.getSettings().getJoinAndQuitMessages().getJoin().isEnabled()) {
-            plugin.getLocales().sendJoinMessage(player, plugin);
-        }
+        new ConnectionMessage(player, ConnectionMessage.Type.JOIN, plugin).dispatch();
     }
 
-    // Handle player quits
+    /**
+     * Handle player quits
+     */
     public final void handlePlayerQuit(@NotNull OnlineUser player) {
-        if (plugin.getSettings().getJoinAndQuitMessages().getBroadcastScope() == Channel.BroadcastScope.PASSTHROUGH) {
-            return;
-        }
-        if (plugin.getSettings().getJoinAndQuitMessages().getQuit().isEnabled()) {
-            plugin.getLocales().sendQuitMessage(player, plugin);
-        }
+        new ConnectionMessage(player, ConnectionMessage.Type.QUIT, plugin).dispatch();
     }
 
 }

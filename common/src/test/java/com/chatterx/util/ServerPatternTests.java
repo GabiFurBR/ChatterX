@@ -20,30 +20,24 @@
  *  limitations under the License.
  */
 
-package com.chatterx.listener;
+package com.chatterx.util;
 
-import com.velocitypowered.api.event.PostOrder;
-import com.velocitypowered.api.event.Subscribe;
-import com.velocitypowered.api.event.player.PlayerChatEvent;
-import com.chatterx.ChatterX;
-import org.jetbrains.annotations.NotNull;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
-public record VelocityEventChatListener(@NotNull ChatterX plugin) implements VelocityChatListener {
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
-    @Subscribe(order = PostOrder.LATE)
-    public void onPlayerChat(PlayerChatEvent e) {
-        if (!e.getResult().isAllowed()) {
-            return;
-        }
-        if (!this.handlePlayerChat(e)) {
-            e.setResult(PlayerChatEvent.ChatResult.denied());
-        }
-    }
+public class ServerPatternTests {
 
-    @Override
-    @NotNull
-    public ChatterX plugin() {
-        return plugin;
+    @ParameterizedTest
+    @CsvSource({
+            "lobby, lobby, true", "Lobby, lobby, true", "lobby, lobby2, false", "lobby.*, Lobby-2, true",
+            "survival-1.20, survival-1.20, true", "pvp|bedwars, bedwars, true",
+            // Names that look like a pattern
+            "[br]lobby, [BR]lobby, true", "*vip, *VIP, true", "*vip, vip, false", "(lobby, (lobby, true", "ação, AÇÃO, true"
+    })
+    public void aServerIsFoundByItsNameOrByAPattern(String pattern, String server, boolean expected) {
+        assertEquals(expected, ServerPattern.matches(pattern, server));
     }
 
 }

@@ -24,12 +24,11 @@ package com.chatterx.config;
 
 import de.exlll.configlib.Comment;
 import de.exlll.configlib.Configuration;
-import java.util.Map.Entry;
-import java.util.regex.Pattern;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import com.chatterx.channel.Channel;
+import com.chatterx.util.ServerPattern;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -99,7 +98,7 @@ public class Channels {
             // HelpOp channel
             Channel.builder()
                     .id("helpop")
-                    .format("&#00fb9a&[HelpOp] %name%:&7")
+                    .format("&#00fb9a&[HelpOp] %name%: &7")
                     .broadcastScope(Channel.BroadcastScope.GLOBAL)
                     .filtered(false)
                     .permissions(Channel.ChannelPermissions.builder()
@@ -122,10 +121,10 @@ public class Channels {
      * @return The default channel for the given server, if any
      */
     public Optional<String> getServerDefaultChannel(String server) {
-        return getServerDefaultChannels().entrySet().stream().filter(
-                defaultChannelEntry -> Pattern.compile(defaultChannelEntry.getKey(),
-                    Pattern.CASE_INSENSITIVE).matcher(server).matches()).map(Entry::getValue)
-            .findFirst();
+        return serverDefaultChannels.entrySet().stream()
+                .filter(channel -> ServerPattern.matches(channel.getKey(), server))
+                .map(Map.Entry::getValue)
+                .findFirst();
     }
 
     @NotNull

@@ -32,11 +32,10 @@ import java.util.concurrent.CompletableFuture;
 public class BukkitPlaceholderAPIReplacer implements PlaceholderReplacer {
 
     @Override
-    public CompletableFuture<String> formatPlaceholders(@NotNull String message, @NotNull OnlineUser player) {
+    public CompletableFuture<String> formatPlaceholders(@NotNull String placeholder, @NotNull OnlineUser player) {
+        // The console is not a player: only placeholders about the server have a value for it
         return CompletableFuture.completedFuture(PlaceholderAPI.setPlaceholders(
-                ((BukkitUser) player).getPlayer(),
-                message
-        ));
+                player instanceof BukkitUser user ? user.getPlayer() : null, placeholder));
     }
 
 }

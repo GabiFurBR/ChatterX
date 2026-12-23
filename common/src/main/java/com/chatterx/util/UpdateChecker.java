@@ -36,11 +36,11 @@ import java.util.regex.Pattern;
 /**
  * Finds the newest ChatterX release published on Modrinth. Nothing is downloaded.
  */
-public final class UpdateChecker {
+public class UpdateChecker {
 
     private static final URI VERSIONS = URI.create("https://api.modrinth.com/v2/project/chatterx/version");
-    // Modrinth lists the newest version first
-    private static final Pattern VERSION_NUMBER = Pattern.compile("\"version_number\"\\s*:\\s*\"([^\"]+)\"");
+    // Of each version, the number comes first and then whether it is a release
+    private static final Pattern VERSION = Pattern.compile("\"(version_number|version_type)\"\\s*:\\s*\"([^\"]+)\"");
 
     private final Version current;
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
@@ -64,12 +64,24 @@ public final class UpdateChecker {
                     if (response.statusCode() != 200) {
                         return Optional.<Result>empty();
                     }
-                    final Matcher matcher = VERSION_NUMBER.matcher(response.body());
-                    return matcher.find()
-                            ? Optional.of(new Result(current, Version.fromString(matcher.group(1))))
-                            : Optional.<Result>empty();
+                    return findLatest(response.body()).map(latest -> new Result(current, latest));
                 })
                 .exceptionally(error -> Optional.empty());
+    }
+
+    @NotNull
+    static Optional<Version> findLatest(@NotNull String body) {
+        Version latest = null;
+        Version version = null;
+        for (Matcher matcher = VERSION.matcher(body); matcher.find(); ) {
+            if (matcher.group(1).equals("version_number")) {
+                version = Version.fromString(matcher.group(2));
+            } else if (version != null && matcher.group(2).equals("release") && !version.isPreRelease()
+                    && (latest == null || version.compareTo(latest) > 0)) {
+                latest = version;
+            }
+        }
+        return Optional.ofNullable(latest);
     }
 
     public record Result(@NotNull Version current, @NotNull Version latest) {

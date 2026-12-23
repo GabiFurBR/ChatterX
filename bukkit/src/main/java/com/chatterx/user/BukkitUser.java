@@ -42,6 +42,11 @@ public class BukkitUser extends OnlineUser {
     }
 
     @Override
+    public boolean canSee(@NotNull OnlineUser other) {
+        return !(other instanceof BukkitUser user) || player.canSee(user.player);
+    }
+
+    @Override
     public int getPing() {
         return player.getPing();
     }

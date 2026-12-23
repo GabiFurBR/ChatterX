@@ -25,6 +25,11 @@ package com.chatterx.filter;
 import com.chatterx.user.TestOnlineUser;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.time.Duration;
+import java.util.List;
 
 public class AdvertisingFilterTests {
 
@@ -58,6 +63,60 @@ public class AdvertisingFilterTests {
     @Test
     public void testTopLevelDomain() {
         Assertions.assertTrue(filterer.isAllowed(new TestOnlineUser(), ".net"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "entra no play.outroserver.net", "venham jogar mc.outro.com.br agora", "PLAY.SERVER.COM.BR!",
+            "(outroserver.net)", "ip:outroserver.net", "site.com.entra ai", "oi...play.outroserver.net",
+            "discord.gg/abc123 entrem", "olha https://youtu.be/dQw4w9WgXcQ", "HTTPS://localhost/x", "t.me/grupo",
+            "www.site.qualquer", "me chama em alguem@gmail.com", "сервер.рф", "играй на play.сервер.ru",
+            "play.outroserver.me", "outroserver.me:25565", "play.outro.fun", "mine-craft_br.xyz",
+            "ip 203.0.113.7:25565 aqui", "8.8.8.8", "203.0.113.7."})
+    public void anAddressIsFoundAnywhereInTheMessage(String message) {
+        Assertions.assertFalse(filterer.isAllowed(new TestOnlineUser(), message));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "oi.tudo bem", "sim.me passa", "foi.eu que fiz", "vc.eu", "ta.no mapa", "boa.gg", "ficou.top", "vai.pro spawn",
+            "deu.pt", "kkk.rs", "...ok", "a.b.c", "e.g. isso", "https://", "www.",
+            "1.21.4", "v1.0.1", "vou de 1.8.9 mesmo", "10.50", "1.000.000 de moedas", "1.2.3.4.5",
+            "192.168.0.10:25565", "10.0.0.5", "127.0.0.1", "172.16.3.4", "999.1.1.1",
+            "config.yml", "server.properties", "readme.md", "oi .Steve", "12:30", "http", "com net org"})
+    public void normalConversationIsNotAdvertising(String message) {
+        Assertions.assertTrue(filterer.isAllowed(new TestOnlineUser(), message));
+    }
+
+    @Test
+    public void theOwnerCanAllowAddresses() {
+        final AdvertisingFilterer filterer = allowing("meuserver.net", "https://www.Loja.com.br/", "discord.gg/abc",
+                "203.0.113.7");
+
+        for (String allowed : List.of("meuserver.net", "entra no play.meuserver.net", "MeuServer.net:25565", "meuserver.net/votar",
+                "https://meuserver.net/loja?x=1", "loja.com.br", "www.loja.com.br/vip", "discord.gg/abc", "https://discord.gg/abc",
+                "203.0.113.7:25565", "meuserver.net.vamos")) {
+            Assertions.assertTrue(filterer.isAllowed(new TestOnlineUser(), allowed), allowed);
+        }
+        for (String other : List.of("meuserver.net.outro.com", "outromeuserver.net", "discord.gg/abcdef", "discord.gg/xyz",
+                "meuserver.net e outro.net", "https://outro.net/meuserver.net", "https://meuserver.net@outro.net/")) {
+            Assertions.assertFalse(filterer.isAllowed(new TestOnlineUser(), other), other);
+        }
+    }
+
+    @Test
+    public void aLongMessageIsCheckedQuickly() {
+        final String message = "a.".repeat(20_000) + "-".repeat(20_000) + "a-".repeat(20_000);
+
+        Assertions.assertTimeoutPreemptively(Duration.ofSeconds(2),
+                () -> filterer.isAllowed(new TestOnlineUser(), message));
+    }
+
+    private static AdvertisingFilterer allowing(String... addresses) {
+        final AdvertisingFilterer.AdvertisingFilterSettings settings =
+                (AdvertisingFilterer.AdvertisingFilterSettings) AdvertisingFilterer.getDefaultSettings();
+        settings.allowedAddresses = List.of(addresses);
+        return new AdvertisingFilterer(settings);
     }
 
 }

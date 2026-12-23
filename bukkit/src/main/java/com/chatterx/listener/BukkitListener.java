@@ -23,18 +23,14 @@
 package com.chatterx.listener;
 
 import com.chatterx.ChatterX;
-import com.chatterx.channel.Channel;
-import com.chatterx.message.ChatMessage;
+import com.chatterx.message.ConnectionMessage;
 import com.chatterx.user.BukkitUser;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Optional;
 
 public class BukkitListener extends PlayerListener implements Listener {
 
@@ -42,41 +38,22 @@ public class BukkitListener extends PlayerListener implements Listener {
         super(plugin);
     }
 
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void onPlayerChat(AsyncPlayerChatEvent e) {
-        // Verify they are in a channel
-        final BukkitUser player = BukkitUser.adapt(e.getPlayer(), plugin);
-        final Optional<Channel> channel = plugin.getUserCache().getPlayerChannel(player.getUuid())
-                .flatMap(channelId -> plugin.getChannels().getChannel(channelId));
-        if (channel.isEmpty()) {
-            plugin.getLocales().sendMessage(player, "error_no_channel");
-            return;
-        }
-
-        // Send the chat message, determine if the event should be canceled
-        if (new ChatMessage(channel.get(), player, e.getMessage(), plugin).dispatch()) {
-            e.setCancelled(true);
-        }
-    }
-
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGH)
     public void onPlayerJoin(PlayerJoinEvent e) {
         final BukkitUser player = BukkitUser.adapt(e.getPlayer(), plugin);
-        super.handlePlayerSwitchServer(player, player.getServerName());
-        if (plugin.getSettings().getJoinAndQuitMessages().getJoin().isEnabled()
-                || !plugin.getSettings().getJoinAndQuitMessages().getBroadcastScope().isPassThrough()) {
+        if (new ConnectionMessage(player, ConnectionMessage.Type.JOIN, plugin).replacesServerMessage()) {
             e.setJoinMessage(null);
         }
         super.handlePlayerJoin(player);
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGH)
     public void onPlayerQuit(PlayerQuitEvent e) {
-        if (plugin.getSettings().getJoinAndQuitMessages().getQuit().isEnabled()
-                || !plugin.getSettings().getJoinAndQuitMessages().getBroadcastScope().isPassThrough()) {
+        final BukkitUser player = BukkitUser.adapt(e.getPlayer(), plugin);
+        if (new ConnectionMessage(player, ConnectionMessage.Type.QUIT, plugin).replacesServerMessage()) {
             e.setQuitMessage(null);
         }
-        super.handlePlayerQuit(BukkitUser.adapt(e.getPlayer(), plugin));
+        super.handlePlayerQuit(player);
     }
 
 }

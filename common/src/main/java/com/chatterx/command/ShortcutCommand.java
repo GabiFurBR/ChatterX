@@ -24,21 +24,18 @@ package com.chatterx.command;
 
 import com.chatterx.ChatterX;
 import com.chatterx.channel.Channel;
-import com.chatterx.message.ChatMessage;
 import com.chatterx.user.ConsoleUser;
 import com.chatterx.user.OnlineUser;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.StringJoiner;
 
 public class ShortcutCommand extends CommandBase {
     private final String channelId;
 
     public ShortcutCommand(@NotNull String command, @NotNull String channelId, @NotNull ChatterX plugin) {
-        super(List.of(command), "[message]", plugin);
+        super(channelId, List.of(command), "[message]", plugin);
         this.channelId = channelId;
     }
 
@@ -53,11 +50,6 @@ public class ShortcutCommand extends CommandBase {
             }
             plugin.editUserCache(c -> c.switchPlayerChannel(player, channelId, plugin));
         } else {
-            StringJoiner message = new StringJoiner(" ");
-            for (String arg : args) {
-                message.add(arg);
-            }
-
             final Optional<Channel> optionalChannel = plugin.getChannels().getChannel(channelId);
             if (optionalChannel.isEmpty()) {
                 plugin.getLocales().sendMessage(player, "error_no_channel");
@@ -69,17 +61,17 @@ public class ShortcutCommand extends CommandBase {
                 plugin.getLocales().sendMessage(player, "error_passthrough_shortcut_command");
                 return;
             }
-            new ChatMessage(channel, player, message.toString(), plugin).dispatch();
+            plugin.chatInChannel(player, channel, String.join(" ", args));
         }
     }
 
     @Override
-    @Nullable
-    public String getPermission(@NotNull String... args) {
+    @NotNull
+    protected List<String> getPermissions() {
         return plugin.getChannels().getChannel(channelId)
                 .map(Channel::getPermissions)
                 .flatMap(Channel.ChannelPermissions::getSend)
-                .orElse(null);
+                .stream().toList();
     }
 
 }

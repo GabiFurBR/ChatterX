@@ -36,15 +36,6 @@ public class DefaultDataGetter extends DataGetter {
         super();
     }
 
-    @Override
-    public String getPlayerFullName(@NotNull OnlineUser player) {
-        return player.getName();
-    }
-
-    @Override
-    public String getPlayerName(@NotNull OnlineUser player) {
-        return player.getName();
-    }
 
     @Override
     public Optional<String> getPlayerPrefix(@NotNull OnlineUser player) {

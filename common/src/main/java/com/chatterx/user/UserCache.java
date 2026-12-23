@@ -22,59 +22,68 @@
 
 package com.chatterx.user;
 
-import de.exlll.configlib.Configuration;
 import lombok.NoArgsConstructor;
 import com.chatterx.ChatterX;
 import com.chatterx.channel.Channel;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * A cache for persisting player data
+ * A cache for persisting player data. Players change it from many threads at the same time.
  */
-@Configuration
 @NoArgsConstructor
 public class UserCache {
 
-    // Non-persisted data
-    protected transient final Map<UUID, Set<UUID>> lastMessagePlayers = new HashMap<>();
+    // Who each player last talked to in private. Not saved.
+    private final Map<UUID, List<Contact>> conversations = new ConcurrentHashMap<>();
 
-    // Persisted data
-    protected LinkedHashMap<UUID, String> playerChannels = new LinkedHashMap<>();
-    protected LinkedHashMap<UUID, SpyColor> localSpies = new LinkedHashMap<>();
-    protected LinkedHashMap<UUID, SpyColor> socialSpies = new LinkedHashMap<>();
+    // What the UserCacheStore saves
+    protected final Map<UUID, String> playerChannels = new ConcurrentHashMap<>();
+    protected final Map<UUID, SpyColor> localSpies = new ConcurrentHashMap<>();
+    protected final Map<UUID, SpyColor> socialSpies = new ConcurrentHashMap<>();
 
     @NotNull
     public Optional<String> getPlayerChannel(@NotNull UUID uuid) {
         return Optional.ofNullable(playerChannels.get(uuid));
     }
 
-    public Optional<Set<UUID>> getLastMessengers(@NotNull UUID uuid) {
-        if (lastMessagePlayers.containsKey(uuid)) {
-            return Optional.of(lastMessagePlayers.get(uuid));
+    /**
+     * @return who the player last talked to in private, starting with who wrote. Empty if there is nobody.
+     */
+    @NotNull
+    public List<Contact> getConversation(@NotNull UUID uuid) {
+        return conversations.getOrDefault(uuid, List.of());
+    }
+
+    public void setConversation(@NotNull OnlineUser player, @NotNull List<OnlineUser> people) {
+        conversations.put(player.getUuid(), people.stream()
+                .map(other -> new Contact(other.getUuid(), other.getName(), !player.canSee(other))).toList());
+    }
+
+    /**
+     * Takes a player out of a private conversation: the others no longer answer to this player
+     */
+    public void leaveConversation(@NotNull UUID uuid) {
+        final List<Contact> people = conversations.remove(uuid);
+        if (people == null) {
+            return;
         }
-        return Optional.empty();
+        for (Contact other : people) {
+            conversations.computeIfPresent(other.uuid(), (id, conversation) -> {
+                final List<Contact> left = conversation.stream().filter(contact -> !contact.uuid().equals(uuid)).toList();
+                return left.isEmpty() ? null : left;
+            });
+        }
     }
 
     @NotNull
-    public Map<OnlineUser, SpyColor> getSocialSpies(@NotNull List<OnlineUser> recipients, @NotNull ChatterX plugin) {
+    public Map<OnlineUser, SpyColor> getSocialSpies(@NotNull List<OnlineUser> people, @NotNull ChatterX plugin) {
         final Map<OnlineUser, SpyColor> receivers = new LinkedHashMap<>();
-
-        calculateSpies:
-        for (UUID player : socialSpies.keySet()) {
-            final SpyColor color = socialSpies.get(player);
-            final Optional<OnlineUser> spy = plugin.getPlayer(player);
-            if (spy.isEmpty()) {
-                continue;
-            }
-            for (OnlineUser messageRecipient : recipients) {
-                if (player.equals(messageRecipient.getUuid())) {
-                    continue calculateSpies;
-                }
-            }
-            receivers.put(spy.get(), color);
-        }
+        socialSpies.forEach((uuid, color) -> plugin.getPlayer(uuid)
+                .filter(spy -> people.stream().noneMatch(person -> person.getUuid().equals(uuid)))
+                .ifPresent(spy -> receivers.put(spy, color)));
         return receivers;
     }
 
@@ -85,17 +94,9 @@ public class UserCache {
     @NotNull
     public Map<OnlineUser, SpyColor> getLocalSpies(@NotNull String server, @NotNull ChatterX plugin) {
         final Map<OnlineUser, SpyColor> receivers = new LinkedHashMap<>();
-        for (UUID player : localSpies.keySet()) {
-            final SpyColor color = localSpies.get(player);
-            final Optional<OnlineUser> spy = plugin.getPlayer(player);
-            if (spy.isEmpty()) {
-                continue;
-            }
-            if (spy.get().getServerName().equals(server)) {
-                continue;
-            }
-            receivers.put(spy.get(), color);
-        }
+        localSpies.forEach((uuid, color) -> plugin.getPlayer(uuid)
+                .filter(spy -> !spy.getServerName().equals(server))
+                .ifPresent(spy -> receivers.put(spy, color)));
         return receivers;
     }
 
@@ -108,13 +109,6 @@ public class UserCache {
      */
     public static class Editor extends UserCache {
 
-        public void setLastMessenger(@NotNull UUID playerToSet, @NotNull List<OnlineUser> lastMessengers) {
-            final HashSet<UUID> uuidPlayers = new HashSet<>();
-            for (OnlineUser player : lastMessengers) {
-                uuidPlayers.add(player.getUuid());
-            }
-            lastMessagePlayers.put(playerToSet, uuidPlayers);
-        }
 
         public void setPlayerChannel(@NotNull UUID uuid, @NotNull String channelId) {
             playerChannels.put(uuid, channelId);
@@ -168,6 +162,14 @@ public class UserCache {
     }
 
     /**
+     * Someone in the last private conversation of a player
+     *
+     * @param hidden whether this person was hidden from the player at the time
+     */
+    public record Contact(@NotNull UUID uuid, @NotNull String name, boolean hidden) {
+    }
+
+    /**
      * Color used for displaying chat
      */
     public enum SpyColor {
@@ -196,12 +198,8 @@ public class UserCache {
         }
 
         @NotNull
-        public static List<String> getColorStrings() {
-            List<String> colors = new ArrayList<>();
-            for (SpyColor color : SpyColor.values()) {
-                colors.add(color.name().toLowerCase());
-            }
-            return colors;
+        public String getName() {
+            return name().toLowerCase(Locale.ROOT);
         }
 
         public static Optional<SpyColor> getColor(@NotNull String colorInput) {

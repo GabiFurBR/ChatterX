@@ -1,11 +1,31 @@
+import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
+
 plugins {
     id 'java-library'
+}
+
+configurations {
+    oldMineDown { transitive = false }
+    oldestAdventure
+    newestAdventure
+}
+
+// Paper and Velocity bring their own Adventure, and MineDown 1.7.6 needs the one of Minecraft 1.21.9. The servers
+// before that one use the version that HuskChat had, in a package of its own.
+def oldMineDownJar = tasks.register('oldMineDownJar', ShadowJar) {
+    configurations = [project.configurations.oldMineDown]
+    archiveClassifier.set('old-minedown')
+    destinationDirectory.set(layout.buildDirectory.dir('old-minedown'))
+    relocate 'de.themoep.minedown', 'com.chatterx.libraries.oldminedown'
 }
 
 dependencies {
     api 'commons-io:commons-io:2.22.0'
     // 1.7.6 fixes Adventure 5 (Paper 26, Velocity 4) but has no release yet: this pins one exact snapshot build
     api 'de.themoep:minedown-adventure:1.7.6-20261118.021119-14'
+    // There is no dated build of this one: its repository only keeps the last, from December 2024
+    oldMineDown 'de.themoep:minedown-adventure:1.7.3-SNAPSHOT'
+    api files(oldMineDownJar)
     api 'net.william278:profanitycheckerapi:3.0'
     api 'dev.vankka:mcdiscordreserializer:4.3.0'
     api 'de.exlll:configlib-yaml:4.5.0'
@@ -20,7 +40,30 @@ dependencies {
     compileOnly 'org.projectlombok:lombok:1.18.48'
 
     testImplementation 'net.william278:profanitycheckerapi:3.0'
-    testImplementation 'net.kyori:adventure-api:4.17.0'
+    // The Adventure that the Spigot and BungeeCord builds carry
+    testImplementation 'net.kyori:adventure-api:4.26.1'
+    testImplementation 'net.kyori:adventure-text-serializer-plain:4.26.1'
+    testImplementation 'net.kyori:adventure-text-serializer-legacy:4.26.1'
+    testImplementation 'net.kyori:adventure-text-serializer-gson:4.26.1'
+    testImplementation 'net.kyori:adventure-platform-api:4.4.1'
+    testImplementation 'net.luckperms:api:5.4'
+    testImplementation 'org.jetbrains:annotations:26.1.0'
 
     annotationProcessor 'org.projectlombok:lombok:1.18.48'
+
+    ['api', 'key', 'text-serializer-plain', 'text-serializer-legacy', 'text-serializer-gson'].each {
+        oldestAdventure "net.kyori:adventure-$it:4.9.3" // Paper 1.17.1
+        newestAdventure "net.kyori:adventure-$it:5.2.0" // Paper 26.3
+    }
+}
+
+// The same tests, with the Adventure of the oldest and of the newest server in place of the one that Spigot gets
+['oldestAdventure', 'newestAdventure'].each { adventure ->
+    def adventureTest = tasks.register("${adventure}Test", Test) {
+        group = 'verification'
+        testClassesDirs = sourceSets.test.output.classesDirs
+        classpath = project.configurations.getByName(adventure) + sourceSets.test.runtimeClasspath
+        useJUnitPlatform()
+    }
+    tasks.named('check') { dependsOn adventureTest }
 }

@@ -35,7 +35,7 @@ import java.util.Optional;
 public class LocalSpyCommand extends CommandBase {
 
     public LocalSpyCommand(@NotNull ChatterX plugin) {
-        super(plugin.getSettings().getLocalSpy().getLocalspyAliases(), "[color]", plugin);
+        super("localspy", plugin.getSettings().getLocalSpy().getLocalspyAliases(), "[color]", plugin);
         this.operatorOnly = true;
     }
 
@@ -57,7 +57,7 @@ public class LocalSpyCommand extends CommandBase {
             final UserCache.SpyColor color = selectedColor.get();
             plugin.editUserCache(c -> c.setLocalSpy(player, color));
             plugin.getLocales().sendMessage(player, "local_spy_toggled_on_color",
-                    color.colorCode, color.name().toLowerCase().replaceAll("_", " "));
+                    color.colorCode, color.getName().replace('_', ' '));
             return;
         }
 
@@ -74,9 +74,7 @@ public class LocalSpyCommand extends CommandBase {
     @Override
     @NotNull
     public List<String> onTabComplete(@NotNull OnlineUser player, @NotNull String[] args) {
-        return Arrays.stream(UserCache.SpyColor.values())
-                .map(UserCache.SpyColor::name).map(String::toLowerCase)
-                .toList();
+        return complete(args, Arrays.stream(UserCache.SpyColor.values()).map(UserCache.SpyColor::getName));
     }
 
 }

@@ -25,6 +25,7 @@ package com.chatterx.command;
 import com.chatterx.BukkitChatterX;
 import com.chatterx.user.BukkitUser;
 import com.chatterx.user.ConsoleUser;
+import com.chatterx.user.OnlineUser;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -52,11 +53,7 @@ public class BukkitCommand extends Command {
 
     @Override
     public boolean execute(@NotNull CommandSender sender, @NotNull String commandLabel, @NotNull String[] args) {
-        if (sender instanceof Player player) {
-            command.onExecute(BukkitUser.adapt(player, plugin), args);
-        } else {
-            command.onExecute(ConsoleUser.wrap(plugin), args);
-        }
+        command.execute(getUser(sender), args);
         return true;
     }
 
@@ -64,22 +61,17 @@ public class BukkitCommand extends Command {
     @Override
     public List<String> tabComplete(@NotNull CommandSender sender, @NotNull String alias,
                                     @NotNull String[] args) throws IllegalArgumentException {
-        if (!(sender instanceof Player player)) {
-            return command.onTabComplete(plugin.getConsoleUser(), args);
-        }
-        final BukkitUser user = BukkitUser.adapt(player, plugin);
-        if (!user.hasPermission(command.getPermission(), !command.isOperatorOnly())) {
-            return List.of();
-        }
-        return command.onTabComplete(user, args);
+        return command.suggest(getUser(sender), args);
     }
 
     @Override
     public boolean testPermissionSilent(@NotNull CommandSender target) {
-        if (target instanceof Player player) {
-            return BukkitUser.adapt(player, plugin).hasPermission(command.getPermission(), !command.isOperatorOnly());
-        }
-        return true;
+        return command.canUse(getUser(target));
+    }
+
+    @NotNull
+    private OnlineUser getUser(@NotNull CommandSender sender) {
+        return sender instanceof Player player ? BukkitUser.adapt(player, plugin) : ConsoleUser.wrap(plugin);
     }
 
     public enum Type {

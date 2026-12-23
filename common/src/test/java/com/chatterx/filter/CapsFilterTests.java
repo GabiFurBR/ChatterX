@@ -25,12 +25,15 @@ package com.chatterx.filter;
 import com.chatterx.user.TestOnlineUser;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 public class CapsFilterTests {
 
     CapsFilter capsFilter50Percent = new CapsFilter(new CapsFilter.CapsFilterSettings(0.5));
     CapsFilter capsFilter25Percent = new CapsFilter(new CapsFilter.CapsFilterSettings(0.25));
     CapsFilter capsFilter100Percent = new CapsFilter(new CapsFilter.CapsFilterSettings(1.0));
+    CapsFilter defaultFilter = new CapsFilter(CapsFilter.getDefaultSettings());
 
     @Test
     public void testCapsFilter_50PercentCaps_FullCaps() {
@@ -75,6 +78,32 @@ public class CapsFilterTests {
     @Test
     public void testCapsFilter_100PercentCaps_HalfCaps() {
         Assertions.assertTrue(capsFilter100Percent.isAllowed(new TestOnlineUser(), "this is a TEST MESSAGE"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"OI", "BOM DIA GENTE", "LOL WTF", "ONDE FICA A MINA", "FELIZ ANIVERSÁRIO!", "С НОВЫМ ГОДОМ"})
+    public void aShortMessageCanBeAllInCapitals(String message) {
+        Assertions.assertTrue(defaultFilter.isAllowed(new TestOnlineUser(), message));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"KKKKKK", "KKKKKKKKKKKKKKKKKKKKKKKK", "HAHAHAHAHAHAHAHAHAHA", "AAAAAAAAAAAAAAAAAAAAAH",
+            "MEU DEUS KKKKKKKKKKKKKKKKKKKK", "ganhei a partida KKKKKKKKKKKKKKKKKKKK"})
+    public void laughterAndScreamsAreNotShouting(String message) {
+        Assertions.assertTrue(defaultFilter.isAllowed(new TestOnlineUser(), message));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ALGUEM VENDE DIAMANTE POR FAVOR", "COMPREM NA MINHA LOJA KKKKKKK", "ВСЕМ ПРИВЕТ, КТО ПРОДАЁТ АЛМАЗЫ"})
+    public void aLongMessageInCapitalsIsStopped(String message) {
+        Assertions.assertFalse(defaultFilter.isAllowed(new TestOnlineUser(), message));
+    }
+
+    @Test
+    public void theMinimumLengthCanBeChanged() {
+        final CapsFilter.CapsFilterSettings settings = new CapsFilter.CapsFilterSettings(0.4);
+        settings.minimumLength = 6;
+        Assertions.assertFalse(new CapsFilter(settings).isAllowed(new TestOnlineUser(), "BOM DIA GENTE"));
     }
 
 }

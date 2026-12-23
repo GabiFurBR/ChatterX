@@ -35,6 +35,7 @@ import org.jetbrains.annotations.NotNull;
  */
 public class ProfanityFilterer extends ChatFilter {
 
+    private static final String DOCS = "https://github.com/GabiFurBR/ChatterX/wiki/Filters-and-Replacers";
     @NotNull
     private final ProfanityChecker.ProfanityCheckerBuilder builder;
 
@@ -58,11 +59,10 @@ public class ProfanityFilterer extends ChatFilter {
      */
     private void initialize() {
         try (final ProfanityChecker ignored = builder.build()) {
-            System.out.println("Initialized the profanity checker and hooked into the jep interpreter");
-        } catch (UnsatisfiedLinkError | IllegalStateException e) {
-            throw new RuntimeException("Failed to initialize ProfanityChecker (" + e.getMessage() + ")" +
-                    "Please ensure that the jep library is installed and the library path is correct. " +
-                    "Consult the ChatterX docs for more information on this error.", e);
+            // The Python side is ready
+        } catch (Exception | Error e) {
+            throw new IllegalStateException("it needs Python with the jep library, which was not found. "
+                    + "Check library_path in filters.yml and see " + DOCS, e);
         }
     }
 
@@ -75,9 +75,6 @@ public class ProfanityFilterer extends ChatFilter {
     public boolean isAllowed(@NotNull OnlineUser player, @NotNull String message) {
         try (final ProfanityChecker checker = builder.build()) {
             return !checker.isProfane(message);
-        } catch (UnsatisfiedLinkError e) {
-            e.printStackTrace();
-            return false;
         }
     }
 

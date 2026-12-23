@@ -7,6 +7,7 @@ ChatterX is a no-frills chat plugin for Minecraft: Java Edition servers and netw
 * 🔁 [[Moving from HuskChat]]
 * 📝 [[Config Files]]
 * 🖥️ [[Commands]]
+* 🌍 [[Translations]]
 
 ## Documentation
 * 📺 [[Channels]]

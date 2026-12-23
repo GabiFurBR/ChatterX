@@ -24,7 +24,6 @@ package com.chatterx.filter;
 
 import de.exlll.configlib.Configuration;
 import lombok.AccessLevel;
-import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import com.chatterx.user.OnlineUser;
@@ -46,18 +45,13 @@ public class CapsFilter extends ChatFilter {
 
     @Override
     public boolean isAllowed(@NotNull OnlineUser player, @NotNull String message) {
-        double messageLength = message.length();
-        if (messageLength <= 5) {
+        final CapsFilterSettings caps = (CapsFilterSettings) settings;
+        final String text = Laughter.shorten(message);
+        if (text.length() < caps.getMinimumLength()) {
             return true;
         }
-        int capsLetters = 0;
-        for (char messageChar : message.toCharArray()) {
-            if (Character.isUpperCase(messageChar)) {
-                capsLetters++;
-            }
-        }
-        double capsProportion = (double) capsLetters / messageLength;
-        return !(capsProportion > ((CapsFilterSettings) settings).getMaxCapsPercentage());
+        final double capitals = text.chars().filter(Character::isUpperCase).count();
+        return capitals / text.length() <= caps.getMaxCapsPercentage();
     }
 
     @Override
@@ -76,9 +70,19 @@ public class CapsFilter extends ChatFilter {
     @Getter
     @Configuration
     @NoArgsConstructor(access = AccessLevel.PRIVATE)
-    @AllArgsConstructor(access = AccessLevel.PACKAGE)
     public static class CapsFilterSettings extends FilterSettings {
+        /**
+         * The part of the message that can be in capitals: 0.4 is 40%
+         */
         public double maxCapsPercentage = 0.4d;
+        /**
+         * Shorter messages can be all in capitals. Laughter such as HAHAHA counts as 2 letters
+         */
+        public int minimumLength = 20;
+
+        CapsFilterSettings(double maxCapsPercentage) {
+            this.maxCapsPercentage = maxCapsPercentage;
+        }
     }
 
 }

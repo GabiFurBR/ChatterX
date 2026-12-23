@@ -71,7 +71,7 @@ public final class Version implements Comparable<Version> {
         return index < numbers.size() ? numbers.get(index) : 0;
     }
 
-    private boolean isPreRelease() {
+    public boolean isPreRelease() {
         return text.contains("-");
     }
 

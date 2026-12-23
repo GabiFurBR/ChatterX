@@ -55,6 +55,11 @@ public class User implements Comparable<User> {
     }
 
     @Override
+    public int hashCode() {
+        return uuid.hashCode();
+    }
+
+    @Override
     public int compareTo(@NotNull User o) {
         return name.compareTo(o.getName());
     }

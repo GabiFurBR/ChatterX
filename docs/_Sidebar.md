@@ -3,6 +3,7 @@
 * 🔁 [[Moving from HuskChat]]
 * 📝 [[Config Files]]
 * 🖥️ [[Commands]]
+* 🌍 [[Translations]]
 
 ## Documentation
 * 📺 [[Channels]]

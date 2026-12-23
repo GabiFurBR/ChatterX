@@ -31,6 +31,11 @@ public class AsciiFilterTests {
     AsciiFilter asciiFilter = new AsciiFilter(new ChatFilter.FilterSettings());
 
     @Test
+    public void everyAlphabetIsAllowedUntilTheOwnerChoosesOtherwise() {
+        Assertions.assertFalse(AsciiFilter.getDefaultSettings().isEnabled());
+    }
+
+    @Test
     public void testAsciiSentence() {
         Assertions.assertTrue(asciiFilter.isAllowed(new TestOnlineUser(), "This is a test sentence"));
     }

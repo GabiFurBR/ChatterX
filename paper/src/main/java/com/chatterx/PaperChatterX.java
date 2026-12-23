@@ -22,25 +22,9 @@
 
 package com.chatterx;
 
-import net.kyori.adventure.audience.Audience;
-import org.bukkit.entity.Player;
-import org.jetbrains.annotations.NotNull;
-
-import java.util.UUID;
-
+/**
+ * The main class in paper-plugin.yml, which Paper reads from 1.19.3 on
+ */
 public class PaperChatterX extends BukkitChatterX {
-
-    @NotNull
-    @Override
-    public Audience getAudience(@NotNull UUID user) {
-        final Player player = getServer().getPlayer(user);
-        return player == null || !player.isOnline() ? Audience.empty() : player;
-    }
-
-    @Override
-    @NotNull
-    public Audience getConsole() {
-        return getServer().getConsoleSender();
-    }
 
 }
